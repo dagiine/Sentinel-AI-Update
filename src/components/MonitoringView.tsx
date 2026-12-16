@@ -1,7 +1,7 @@
 import React from 'react';
 import { LogIn, Play, Plus, Smartphone, Upload, Video } from 'lucide-react';
 import type { User } from 'firebase/auth';
-import { ALERT_DISCLAIMER, AlertItem, CameraItem, VideoClipItem } from '../data/mockData';
+import { ALERT_DISCLAIMER, AlertItem, CameraItem, RiskLevel, VideoClipItem } from '../data/mockData';
 import { RiskBadge, StatusBadge } from './Badges';
 import { CameraCard } from './CameraCard';
 
@@ -16,8 +16,15 @@ interface MonitoringViewProps {
   pendingCamIds: Set<string>;
   pendingCount: number;
   nowDisplay: string;
+  phoneLiveConnected?: boolean;
   phoneLiveStream: MediaStream | null;
   phoneLiveFrameUrl: string | null;
+  liveAiEnabled?: boolean;
+  liveAiScore?: number;
+  liveAiRisk?: RiskLevel;
+  liveAiThreshold?: number;
+  onToggleLiveAi?: () => void;
+  onChangeLiveAiThreshold?: (val: number) => void;
   onSelectCamera: (cameraId: string) => void;
   onSimulateDetection: (cameraId: string) => void;
   onOpenCameraLarge: (cameraId: string) => void;
@@ -40,8 +47,15 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
   pendingCamIds,
   pendingCount,
   nowDisplay,
+  phoneLiveConnected = false,
   phoneLiveStream,
   phoneLiveFrameUrl,
+  liveAiEnabled = true,
+  liveAiScore = 0.12,
+  liveAiRisk = 'Бага',
+  liveAiThreshold = 0.72,
+  onToggleLiveAi,
+  onChangeLiveAiThreshold,
   onSelectCamera,
   onSimulateDetection,
   onOpenCameraLarge,
@@ -192,6 +206,50 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                   Жишээ илрүүлэлт үүсгэх
                 </button>
               </div>
+
+              {phoneLiveConnected && (
+                <div className="rounded-[18px] border border-[#237a4b]/35 dark:border-[#5fb477]/35 bg-[#ffffff] dark:bg-[#111110] px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+                  <div className="flex items-center gap-2.5">
+                    <span
+                      className={`w-2.5 h-2.5 rounded-full ${
+                        liveAiEnabled ? 'bg-[#5fb477] animate-pulse' : 'bg-[#8e8c87]'
+                      }`}
+                    />
+                    <div>
+                      <div className="font-semibold text-[#161616] dark:text-[#efece6]">
+                        Утасны камер дээрх бодит цагийн AI илрүүлэлт{' '}
+                        {liveAiEnabled ? 'идэвхтэй' : 'зогссон'}
+                      </div>
+                      <div className="text-[11px] text-[#65635e] dark:text-[#8e8c87] font-mono-tabular">
+                        Одоогийн хөдөлгөөний оноо: {Math.round(liveAiScore * 100)}% ({liveAiRisk}) · Босго: {Math.round(liveAiThreshold * 100)}%
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {onChangeLiveAiThreshold && (
+                      <select
+                        value={liveAiThreshold}
+                        onChange={(e) => onChangeLiveAiThreshold(Number(e.target.value))}
+                        aria-label="Илрүүлэлтийн мэдрэг байдал"
+                        className="px-2.5 py-1.5 text-[11px] border border-[#d7d3ca] dark:border-[#302f2f] rounded-full bg-[#f7f5f0] dark:bg-[#161616] text-[#161616] dark:text-[#efece6]"
+                      >
+                        <option value={0.58}>Мэдрэг (58%)</option>
+                        <option value={0.72}>Стандарт (72%)</option>
+                        <option value={0.82}>Зөвхөн огцом (82%)</option>
+                      </select>
+                    )}
+                    {onToggleLiveAi && (
+                      <button
+                        type="button"
+                        onClick={onToggleLiveAi}
+                        className="rounded-full border border-[#d7d3ca] dark:border-[#302f2f] bg-[#f7f5f0] dark:bg-[#161616] hover:border-[#8e8c87] px-3 py-1.5 text-[11px] font-semibold text-[#161616] dark:text-[#efece6] cursor-pointer"
+                      >
+                        {liveAiEnabled ? 'AI түр зогсоох' : 'AI асаах'}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
 
               <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
                 <div className="xl:col-span-7">

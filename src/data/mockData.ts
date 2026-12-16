@@ -42,6 +42,7 @@ export interface VideoClipItem {
   camera_location: string;
   source_type: ClipSourceType;
   video_url: string;
+  snapshot_url?: string;
   pre_seconds: number;
   post_seconds: number;
   event_offset_sec: number;

@@ -80,6 +80,29 @@ export const VideoClipPlayer: React.FC<VideoClipPlayerProps> = ({
     );
   }
 
+  if (videoClip.snapshot_url && !videoClip.video_url) {
+    return (
+      <div className="rounded-[20px] border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] overflow-hidden">
+        <div className="bg-[#f7f5f0] dark:bg-[#161616] border-b border-[#e7e4de] dark:border-[#262523] px-3.5 py-2.5 text-xs font-semibold flex justify-between text-[#161616] dark:text-[#efece6]">
+          <span>{camLabel} · Шууд камерын агшин</span>
+          <span className="font-mono-tabular text-[11px] text-[#65635e] dark:text-[#a5efd9]">
+            {videoClip.event_timestamp}
+          </span>
+        </div>
+        <div className="relative bg-black aspect-video overflow-hidden">
+          <img
+            src={videoClip.snapshot_url}
+            alt={`${camLabel} сэжигтэй агшин`}
+            className="w-full h-full object-cover"
+          />
+          <div className="pointer-events-none absolute top-3 left-3 rounded-full bg-[#ed5145]/90 px-3 py-1 font-mono-tabular text-[11px] font-semibold text-white">
+            Илэрсэн агшин · AI {Math.round(alert.ml_score * 100)}%
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (videoClip.source_type === 'cctv_clip' && videoClip.video_url) {
     const dur = videoClip.duration_seconds || 13.0;
     const inPeakWindow = Math.abs(scrubSec - videoClip.event_offset_sec) <= 1.8;

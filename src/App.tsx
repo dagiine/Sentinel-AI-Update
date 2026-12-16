@@ -23,6 +23,7 @@ import {
   INITIAL_VIDEO_CLIPS,
   PageKey,
   ReviewStatus,
+  TimelineEvent,
   VideoClipItem,
   createSimulatedAlert,
   formatNowTimestamp,
@@ -42,6 +43,7 @@ import {
   updateCameraInDb,
   upsertAlertReviewInDb,
 } from './lib/firebase';
+import { useLiveCameraAnalyzer } from './hooks/useLiveCameraAnalyzer';
 import { usePhoneCameraViewer } from './hooks/usePhoneCameraViewer';
 import { AlertManagementView } from './components/AlertManagementView';
 import { AlertPopupModal } from './components/AlertPopupModal';
@@ -162,6 +164,53 @@ function SentinelDashboardApp() {
     onPhoneConnected: (camId) => setSelectedCameraId(camId),
   });
 
+  const [livePhoneTimeline, setLivePhoneTimeline] = useState<TimelineEvent[]>([]);
+
+  // Утасны шууд дүрснээс хөдөлгөөний хэвийн бус огцом өөрчлөлт илрүүлэх hook
+  const {
+    aiEnabled: liveAiEnabled,
+    setAiEnabled: setLiveAiEnabled,
+    threshold: liveAiThreshold,
+    setThreshold: setLiveAiThreshold,
+    liveScore: liveAiScore,
+    liveRisk: liveAiRisk,
+  } = useLiveCameraAnalyzer({
+    phoneLiveConnected,
+    phoneDeviceName,
+    phoneLiveStream,
+    phoneLiveFrameUrl,
+    onAnomalyDetected: (newAlert, newClip) => {
+      if (user) {
+        setUserSessionAlerts((prev) => [newAlert, ...prev]);
+        void upsertAlertReviewInDb(
+          user.uid,
+          newAlert,
+          newAlert.review_status,
+          newAlert.employee_notes,
+          newAlert.timestamp
+        ).catch((err) => console.error('Save live alert error:', err));
+      } else {
+        setBaseAlerts((prev) => [newAlert, ...prev]);
+      }
+
+      setVideoClips((prev) => ({ ...prev, [newClip.clip_id]: newClip }));
+      setSelectedAlertId(newAlert.alert_id);
+      setSeenPopupAlertIds((prev) =>
+        prev.includes(newAlert.alert_id) ? prev : [...prev, newAlert.alert_id]
+      );
+      setLivePhoneTimeline((prev) => [
+        {
+          time: newAlert.timestamp.slice(11),
+          event: `${newAlert.movement_summary} (${newAlert.alert_id})`,
+          score: newAlert.ml_score,
+          risk: newAlert.risk_level,
+        },
+        ...prev.slice(0, 14),
+      ]);
+      setActivePopupAlertId(newAlert.alert_id);
+    },
+  });
+
   // Идэвхтэй камеруудын жагсаалт (+ холбогдсон утасны камер)
   const cameras = useMemo(() => {
     const base = user ? registeredCameras : demoCameras;
@@ -172,13 +221,14 @@ function SentinelDashboardApp() {
       name: `CAM-MOBILE — ${phoneCamLabel.trim() || phoneDeviceName}`,
       location: phoneDeviceName || 'Утасны камер',
       status: 'Онлайн',
-      motion_status: 'Хэвийн',
+      motion_status: liveAiScore >= liveAiThreshold ? 'Анхааруулгатай' : 'Хэвийн',
       fps: 15,
       resolution: '640x360',
       last_frame_time: 'Шууд урсгал',
       sourceType: 'webrtc',
       isRegistered: false,
       timeline: [
+        ...livePhoneTimeline,
         {
           time: formatNowTimestamp().slice(11),
           event: `${phoneDeviceName} төхөөрөмж QR холболтоор шууд дамжуулж эхэллээ`,
@@ -188,7 +238,17 @@ function SentinelDashboardApp() {
       ],
     };
     return [liveMobileCam, ...base.filter((c) => c.camera_id !== 'CAM-MOBILE')];
-  }, [user, registeredCameras, demoCameras, phoneLiveConnected, phoneCamLabel, phoneDeviceName]);
+  }, [
+    user,
+    registeredCameras,
+    demoCameras,
+    phoneLiveConnected,
+    phoneCamLabel,
+    phoneDeviceName,
+    liveAiScore,
+    liveAiThreshold,
+    livePhoneTimeline,
+  ]);
 
   const visibleNavItems = useMemo(
     () => (user ? NAV_ITEMS.filter((item) => item.key !== 'home') : NAV_ITEMS),
@@ -976,8 +1036,15 @@ function SentinelDashboardApp() {
             pendingCamIds={pendingCamIds}
             pendingCount={pendingCount}
             nowDisplay={nowDisplay}
+            phoneLiveConnected={phoneLiveConnected}
             phoneLiveStream={phoneLiveStream}
             phoneLiveFrameUrl={phoneLiveFrameUrl}
+            liveAiEnabled={liveAiEnabled}
+            liveAiScore={liveAiScore}
+            liveAiRisk={liveAiRisk}
+            liveAiThreshold={liveAiThreshold}
+            onToggleLiveAi={() => setLiveAiEnabled((prev) => !prev)}
+            onChangeLiveAiThreshold={setLiveAiThreshold}
             onSelectCamera={setSelectedCameraId}
             onSimulateDetection={(camId) => handleSimulateDetection(camId)}
             onOpenCameraLarge={(camId) => {
