@@ -1,0 +1,248 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'createdAt', 'updatedAt'])
+        && data.uid is string
+        && data.uid.size() >= 1
+        && data.uid.size() <= 128
+        && data.uid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.uid == request.auth.uid
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 100
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 160
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCamera(data) {
+      return data.keys().hasAll([
+          'ownerUid',
+          'cameraId',
+          'name',
+          'location',
+          'sourceType',
+          'streamUrl',
+          'resolution',
+          'fps',
+          'status',
+          'motionStatus',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerUid',
+          'cameraId',
+          'name',
+          'location',
+          'sourceType',
+          'streamUrl',
+          'resolution',
+          'fps',
+          'status',
+          'motionStatus',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerUid is string
+        && data.ownerUid.size() >= 1
+        && data.ownerUid.size() <= 128
+        && data.ownerUid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.ownerUid == request.auth.uid
+        && data.cameraId is string
+        && data.cameraId.size() >= 2
+        && data.cameraId.size() <= 24
+        && data.cameraId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.name is string
+        && data.name.size() >= 2
+        && data.name.size() <= 120
+        && data.location is string
+        && data.location.size() >= 1
+        && data.location.size() <= 80
+        && data.sourceType in ['rtsp', 'webrtc', 'usb']
+        && data.streamUrl is string
+        && data.streamUrl.size() <= 240
+        && data.resolution is string
+        && data.resolution.size() >= 3
+        && data.resolution.size() <= 20
+        && data.fps is number
+        && data.fps >= 1
+        && data.fps <= 60
+        && data.status in ['Онлайн', 'Офлайн']
+        && data.motionStatus in ['Хэвийн', 'Анхааруулгатай', 'Холболт тасарсан']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAlert(data) {
+      return data.keys().hasAll([
+          'ownerUid',
+          'alertId',
+          'cameraId',
+          'cameraName',
+          'cameraLocation',
+          'timestampLabel',
+          'mlScore',
+          'riskLevel',
+          'movementSummary',
+          'reviewStatus',
+          'employeeNotes',
+          'reviewedAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerUid',
+          'alertId',
+          'cameraId',
+          'cameraName',
+          'cameraLocation',
+          'timestampLabel',
+          'mlScore',
+          'riskLevel',
+          'movementSummary',
+          'reviewStatus',
+          'employeeNotes',
+          'reviewedAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerUid is string
+        && data.ownerUid.size() >= 1
+        && data.ownerUid.size() <= 128
+        && data.ownerUid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.ownerUid == request.auth.uid
+        && data.alertId is string
+        && data.alertId.size() >= 3
+        && data.alertId.size() <= 32
+        && data.alertId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.cameraId is string
+        && data.cameraId.size() >= 2
+        && data.cameraId.size() <= 24
+        && data.cameraId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.cameraName is string
+        && data.cameraName.size() >= 2
+        && data.cameraName.size() <= 120
+        && data.cameraLocation is string
+        && data.cameraLocation.size() >= 1
+        && data.cameraLocation.size() <= 80
+        && data.timestampLabel is string
+        && data.timestampLabel.size() >= 4
+        && data.timestampLabel.size() <= 32
+        && data.mlScore is number
+        && data.mlScore >= 0
+        && data.mlScore <= 1
+        && data.riskLevel in ['Өндөр', 'Дунд', 'Бага']
+        && data.movementSummary is string
+        && data.movementSummary.size() >= 1
+        && data.movementSummary.size() <= 300
+        && data.reviewStatus in ['Шалгах шаардлагатай', 'Баталгаажсан', 'Буруу анхааруулга']
+        && data.employeeNotes is string
+        && data.employeeNotes.size() <= 500
+        && data.reviewedAt is string
+        && data.reviewedAt.size() <= 32
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /cameras/{cameraDocId} {
+      allow get: if isValidId(cameraDocId) && isOwner(existing().ownerUid);
+      allow list: if isSignedIn() && existing().ownerUid == request.auth.uid;
+      allow create: if isValidId(cameraDocId)
+        && isSignedIn()
+        && isValidCamera(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(cameraDocId)
+        && isOwner(existing().ownerUid)
+        && isValidCamera(incoming())
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().cameraId == existing().cameraId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name',
+          'location',
+          'sourceType',
+          'streamUrl',
+          'resolution',
+          'fps',
+          'status',
+          'motionStatus',
+          'updatedAt'
+        ]);
+      allow delete: if isValidId(cameraDocId) && isOwner(existing().ownerUid);
+    }
+
+    match /alerts/{alertDocId} {
+      allow get: if isValidId(alertDocId) && isOwner(existing().ownerUid);
+      allow list: if isSignedIn() && existing().ownerUid == request.auth.uid;
+      allow create: if isValidId(alertDocId)
+        && isSignedIn()
+        && isValidAlert(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(alertDocId)
+        && isOwner(existing().ownerUid)
+        && isValidAlert(incoming())
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().alertId == existing().alertId
+        && incoming().cameraId == existing().cameraId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'reviewStatus',
+          'employeeNotes',
+          'reviewedAt',
+          'updatedAt'
+        ]);
+      allow delete: if isValidId(alertDocId) && isOwner(existing().ownerUid);
+    }
+  }
+}

@@ -1,0 +1,280 @@
+import express from 'express';
+import http from 'http';
+import fs from 'fs';
+import path from 'path';
+import { WebSocketServer, WebSocket } from 'ws';
+
+/**
+ * SENTINEL AI — Node.js + Express + WebSocket (Signaling) сервер
+ *
+ * 6 оронтой холболтын код нь утас болон компьютерын дэлгэцийг нэг өрөөнд (PairingRoom)
+ * холбох түлхүүр юм.
+ * Анхаар: WebSocket (/ws/signal) болон санах ойн `rooms` нь байнгын ажиллагаатай
+ * Node сервер (Render, Railway, Fly.io г.м) дээр ажиллана.
+ */
+interface PairingRoom {
+  code: string;
+  cameraId: string;
+  label: string;
+  deviceName: string;
+  createdAt: number;
+  phoneConnected: boolean;
+  broadcaster: WebSocket | null;
+  viewers: Set<WebSocket>;
+}
+
+const PORT = Number(process.env.PORT) || 3000;
+const ROOM_TTL_MS = 30 * 60 * 1000; // 30 минут идэвхгүй өрөөг цэвэрлэнэ
+const rooms = new Map<string, PairingRoom>(); // Түлхүүр = 6 оронтой код
+
+// Зөвхөн 6 оронтой тоон кодыг хүчинтэйд тооцно
+function sanitizeCode(raw: unknown): string {
+  const digits = String(raw ?? '').replace(/\D/g, '').slice(0, 6);
+  return digits.length === 6 ? digits : '';
+}
+
+function getOrCreateRoom(code: string, cameraId = 'CAM-MOBILE', label = 'Утасны камер'): PairingRoom {
+  let room = rooms.get(code);
+  if (!room) {
+    room = {
+      code,
+      cameraId: String(cameraId || 'CAM-MOBILE').slice(0, 24),
+      label: String(label || 'Утасны камер').slice(0, 60),
+      deviceName: 'Гар утас',
+      createdAt: Date.now(),
+      phoneConnected: false,
+      broadcaster: null,
+      viewers: new Set(),
+    };
+    rooms.set(code, room);
+  }
+  return room;
+}
+
+function safeSend(ws: WebSocket | null | undefined, payload: Record<string, unknown>) {
+  if (ws && ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify(payload));
+  }
+}
+
+setInterval(() => {
+  const now = Date.now();
+  for (const [code, room] of rooms.entries()) {
+    if (now - room.createdAt > ROOM_TTL_MS && !room.phoneConnected && room.viewers.size === 0) {
+      rooms.delete(code);
+    }
+  }
+}, 60 * 1000).unref();
+
+async function startServer() {
+  const app = express();
+  app.use(express.json({ limit: '1mb' }));
+
+  // 1. 6 оронтой холболтын өрөө үүсгэх REST API (Компьютер эсвэл QR нээх үед дуудна)
+  app.post('/api/pairing/create', (req, res) => {
+    const body = req.body || {};
+    const requested = sanitizeCode(body.code);
+    const code = requested || String(Math.floor(100000 + Math.random() * 900000));
+    const room = getOrCreateRoom(code, body.cameraId, body.label);
+    room.createdAt = Date.now();
+    if (body.cameraId) room.cameraId = String(body.cameraId).slice(0, 24);
+    if (body.label) room.label = String(body.label).slice(0, 60);
+
+    res.json({
+      ok: true,
+      code: room.code,
+      cameraId: room.cameraId,
+      label: room.label,
+      phoneConnected: room.phoneConnected,
+      expiresAt: room.createdAt + ROOM_TTL_MS,
+    });
+  });
+
+  // 2. Утас холбогдсон эсэхийг шалгах REST API
+  app.get('/api/pairing/status', (req, res) => {
+    const code = sanitizeCode(req.query.code);
+    if (!code) {
+      res.status(400).json({ exists: false, error: '6 оронтой код буруу байна.' });
+      return;
+    }
+    const room = rooms.get(code);
+    if (!room) {
+      res.json({ exists: false, phoneConnected: false });
+      return;
+    }
+    res.json({
+      exists: true,
+      code: room.code,
+      cameraId: room.cameraId,
+      label: room.label,
+      deviceName: room.deviceName,
+      phoneConnected: room.phoneConnected,
+    });
+  });
+
+  // 3. WebSocket Signaling сервер (/ws/signal)
+  // Утас (phone:join) болон компьютер (viewer:join)-ийг 6 оронтой кодоор холбож,
+  // WebRTC SDP/ICE болон video:frame дүрсийг дамжуулна.
+  const server = http.createServer(app);
+  const wss = new WebSocketServer({ server, path: '/ws/signal' });
+
+  wss.on('connection', (ws) => {
+    let joinedCode = '';
+    let role: 'viewer' | 'phone' | null = null;
+
+    ws.on('message', (raw) => {
+      let msg: Record<string, unknown>;
+      try {
+        msg = JSON.parse(raw.toString()) as Record<string, unknown>;
+      } catch {
+        return;
+      }
+
+      const type = String(msg.type || '');
+      const code = sanitizeCode(msg.code || joinedCode);
+
+      if (type === 'viewer:join') {
+        if (!code) {
+          safeSend(ws, { type: 'error', message: '6 оронтой код шаардлагатай.' });
+          return;
+        }
+        if (joinedCode && rooms.has(joinedCode) && role === 'viewer') {
+          rooms.get(joinedCode)?.viewers.delete(ws);
+        }
+        const room = getOrCreateRoom(
+          code,
+          typeof msg.cameraId === 'string' ? msg.cameraId : 'CAM-MOBILE',
+          typeof msg.label === 'string' ? msg.label : 'Утасны камер'
+        );
+        if (typeof msg.cameraId === 'string' && msg.cameraId.trim()) {
+          room.cameraId = msg.cameraId.trim().slice(0, 24);
+        }
+        if (typeof msg.label === 'string' && msg.label.trim()) {
+          room.label = msg.label.trim().slice(0, 60);
+        }
+        room.viewers.add(ws);
+        joinedCode = code;
+        role = 'viewer';
+
+        safeSend(ws, {
+          type: 'room:state',
+          code: room.code,
+          phoneConnected: room.phoneConnected,
+          deviceName: room.deviceName,
+          cameraId: room.cameraId,
+          label: room.label,
+        });
+
+        if (room.phoneConnected && room.broadcaster) {
+          safeSend(room.broadcaster, { type: 'viewer:ready', code: room.code });
+        }
+        return;
+      }
+
+      if (type === 'phone:join') {
+        if (!code) {
+          safeSend(ws, { type: 'error', message: '6 оронтой код буруу байна.' });
+          return;
+        }
+        const room = getOrCreateRoom(code);
+        if (room.broadcaster && room.broadcaster !== ws) {
+          safeSend(room.broadcaster, { type: 'phone:replaced', code });
+        }
+        room.broadcaster = ws;
+        room.phoneConnected = true;
+        room.deviceName =
+          typeof msg.deviceName === 'string' && msg.deviceName.trim()
+            ? msg.deviceName.trim().slice(0, 48)
+            : 'Гар утасны камер';
+        room.createdAt = Date.now();
+        joinedCode = code;
+        role = 'phone';
+
+        safeSend(ws, {
+          type: 'phone:joined',
+          code: room.code,
+          cameraId: room.cameraId,
+          label: room.label,
+          viewersCount: room.viewers.size,
+        });
+
+        for (const viewer of room.viewers) {
+          safeSend(viewer, {
+            type: 'phone:connected',
+            code: room.code,
+            cameraId: room.cameraId,
+            label: room.label,
+            deviceName: room.deviceName,
+          });
+        }
+        return;
+      }
+
+      if (!code || !rooms.has(code)) return;
+      const room = rooms.get(code)!;
+
+      if (type === 'webrtc:offer' || type === 'webrtc:ice' || type === 'video:frame') {
+        if (role === 'phone') {
+          for (const viewer of room.viewers) {
+            safeSend(viewer, { ...msg, code });
+          }
+        } else if (role === 'viewer' && type === 'webrtc:ice') {
+          safeSend(room.broadcaster, { ...msg, code });
+        }
+        return;
+      }
+
+      if (type === 'webrtc:answer' && role === 'viewer') {
+        safeSend(room.broadcaster, { ...msg, code });
+        return;
+      }
+
+      if (type === 'phone:stop' && role === 'phone') {
+        room.phoneConnected = false;
+        for (const viewer of room.viewers) {
+          safeSend(viewer, { type: 'phone:disconnected', code });
+        }
+      }
+    });
+
+    ws.on('close', () => {
+      if (!joinedCode || !rooms.has(joinedCode)) return;
+      const room = rooms.get(joinedCode)!;
+      if (role === 'phone' && room.broadcaster === ws) {
+        room.broadcaster = null;
+        room.phoneConnected = false;
+        for (const viewer of room.viewers) {
+          safeSend(viewer, { type: 'phone:disconnected', code: joinedCode });
+        }
+      } else if (role === 'viewer') {
+        room.viewers.delete(ws);
+      }
+    });
+  });
+
+  if (process.env.NODE_ENV !== 'production') {
+    const { createServer: createViteServer } = await import('vite');
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distDir = path.resolve(process.cwd(), 'dist');
+    app.use(express.static(distDir));
+    app.get('*', (_req, res) => {
+      const indexFile = path.join(distDir, 'index.html');
+      if (fs.existsSync(indexFile)) {
+        res.sendFile(indexFile);
+      } else {
+        res.status(404).send('Build output not found');
+      }
+    });
+  }
+
+  server.listen(PORT, '0.0.0.0', () => {
+    console.log(`SENTINEL AI server running on http://0.0.0.0:${PORT}`);
+  });
+}
+
+void startServer();

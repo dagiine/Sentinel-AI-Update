@@ -1,0 +1,241 @@
+import React, { useMemo, useState } from 'react';
+import { Search, Upload } from 'lucide-react';
+import { AlertItem, CameraItem, ReviewStatus } from '../data/mockData';
+import { RiskBadge } from './Badges';
+
+interface AlertManagementViewProps {
+  alerts: AlertItem[];
+  cameras: CameraItem[];
+  onOpenUpload: () => void;
+  onOpenIncident: (alertId: string, cameraId: string) => void;
+  onSaveReview: (
+    alertId: string,
+    status: ReviewStatus,
+    notes: string
+  ) => Promise<{ ok: boolean; msg: string }>;
+}
+
+const ALERT_FILTER_OPTIONS = [
+  'Бүх төлөв',
+  'Шалгах шаардлагатай',
+  'Баталгаажсан',
+  'Буруу анхааруулга',
+  'Өндөр эрсдэл',
+  'Дунд эрсдэл',
+];
+
+export const AlertManagementView: React.FC<AlertManagementViewProps> = ({
+  alerts,
+  cameras,
+  onOpenUpload,
+  onOpenIncident,
+  onSaveReview,
+}) => {
+  const [searchQuery, setSearchQuery] = useState('');
+  const [cameraFilter, setCameraFilter] = useState<string>('Бүх камер');
+  const [alertFilter, setAlertFilter] = useState<string>('Бүх төлөв');
+  const [dateFilter, setDateFilter] = useState<string>('');
+
+  const filteredAlerts = useMemo(() => {
+    return alerts
+      .filter((item) => {
+        if (cameraFilter !== 'Бүх камер' && item.camera_id !== cameraFilter) return false;
+        if (dateFilter && !item.timestamp.startsWith(dateFilter)) return false;
+
+        if (alertFilter === 'Өндөр эрсдэл' && item.risk_level !== 'Өндөр') return false;
+        if (alertFilter === 'Дунд эрсдэл' && item.risk_level !== 'Дунд') return false;
+        if (alertFilter === 'Шалгах шаардлагатай' && item.review_status !== 'Шалгах шаардлагатай')
+          return false;
+        if (alertFilter === 'Баталгаажсан' && item.review_status !== 'Баталгаажсан') return false;
+        if (alertFilter === 'Буруу анхааруулга' && item.review_status !== 'Буруу анхааруулга')
+          return false;
+
+        if (searchQuery.trim()) {
+          const hay =
+            `${item.alert_id} ${item.camera_id} ${item.camera_location} ${item.movement_summary}`.toLowerCase();
+          if (!hay.includes(searchQuery.trim().toLowerCase())) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        const aPend = a.review_status === 'Шалгах шаардлагатай' ? 0 : 1;
+        const bPend = b.review_status === 'Шалгах шаардлагатай' ? 0 : 1;
+        if (aPend !== bPend) return aPend - bPend;
+        return b.timestamp.localeCompare(a.timestamp);
+      });
+  }, [alerts, cameraFilter, dateFilter, alertFilter, searchQuery]);
+
+  return (
+    <div className="mx-auto max-w-[1280px] px-5 sm:px-8 lg:px-12 py-8 space-y-5">
+      <div className="flex flex-wrap justify-between items-end gap-3 pb-4 border-b border-[#d7d3ca] dark:border-[#262523]">
+        <div>
+          <div className="text-xs font-semibold uppercase tracking-[0.14em] text-[#65635e] dark:text-[#8e8c87]">
+            Анхааруулгын удирдлага
+          </div>
+          <h1 className="mt-1.5 text-2xl sm:text-3xl font-medium tracking-[-0.04em] text-[#161616] dark:text-[#efece6]">
+            Анхааруулга
+          </h1>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="text-xs text-[#65635e] dark:text-[#8e8c87]">
+            Шинэ болон өмнөх анхааруулгын жагсаалт — камер, огноо, төлөвөөр шүүх
+          </span>
+          <button
+            type="button"
+            onClick={onOpenUpload}
+            className="rounded-full bg-[#161616] text-[#efece6] dark:bg-[#efece6] dark:text-[#161616] px-3.5 py-1.5 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Upload className="w-3.5 h-3.5" />
+            <span>Бичлэг шалгах</span>
+          </button>
+        </div>
+      </div>
+
+      <div className="rounded-[20px] border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] p-4 grid grid-cols-1 md:grid-cols-4 gap-3.5">
+        <div>
+          <label className="block text-[11px] font-medium text-[#65635e] dark:text-[#8e8c87] mb-1.5">
+            Хайлт
+          </label>
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 text-[#65635e] dark:text-[#8e8c87] absolute left-3 top-2.5" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="INC-2026-114 эсвэл CAM-02"
+              className="w-full pl-9 pr-3 py-2 text-xs border border-[#d7d3ca] dark:border-[#302f2f] rounded-[12px] bg-[#f7f5f0] dark:bg-[#161616] text-[#161616] dark:text-[#efece6] placeholder:text-[#8e8c87]"
+            />
+          </div>
+        </div>
+        <div>
+          <label className="block text-[11px] font-medium text-[#65635e] dark:text-[#8e8c87] mb-1.5">
+            Камер
+          </label>
+          <select
+            value={cameraFilter}
+            onChange={(e) => setCameraFilter(e.target.value)}
+            className="w-full px-3 py-2 text-xs border border-[#d7d3ca] dark:border-[#302f2f] rounded-[12px] bg-[#f7f5f0] dark:bg-[#161616] text-[#161616] dark:text-[#efece6]"
+          >
+            <option value="Бүх камер">Бүх камер</option>
+            {cameras.map((c) => (
+              <option key={c.camera_id} value={c.camera_id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label className="block text-[11px] font-medium text-[#65635e] dark:text-[#8e8c87] mb-1.5">
+            Төлөв
+          </label>
+          <select
+            value={alertFilter}
+            onChange={(e) => setAlertFilter(e.target.value)}
+            className="w-full px-3 py-2 text-xs border border-[#d7d3ca] dark:border-[#302f2f] rounded-[12px] bg-[#f7f5f0] dark:bg-[#161616] text-[#161616] dark:text-[#efece6]"
+          >
+            {ALERT_FILTER_OPTIONS.map((opt) => (
+              <option key={opt} value={opt}>
+                {opt}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label className="block text-[11px] font-medium text-[#65635e] dark:text-[#8e8c87] mb-1.5">
+            Огноо
+          </label>
+          <input
+            type="date"
+            value={dateFilter}
+            onChange={(e) => setDateFilter(e.target.value)}
+            className="w-full px-3 py-2 text-xs border border-[#d7d3ca] dark:border-[#302f2f] rounded-[12px] bg-[#f7f5f0] dark:bg-[#161616] text-[#161616] dark:text-[#efece6]"
+          />
+        </div>
+      </div>
+
+      <div className="rounded-[20px] border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs text-left">
+            <thead className="bg-[#f7f5f0] dark:bg-[#161616] text-[#65635e] dark:text-[#8e8c87] border-b border-[#d7d3ca] dark:border-[#262523]">
+              <tr>
+                <th className="py-3 px-4 font-semibold">ID</th>
+                <th className="py-3 px-4 font-semibold">Огноо, цаг</th>
+                <th className="py-3 px-4 font-semibold">Камер</th>
+                <th className="py-3 px-4 font-semibold">AI</th>
+                <th className="py-3 px-4 font-semibold">Эрсдэл</th>
+                <th className="py-3 px-4 font-semibold">Тайлбар</th>
+                <th className="py-3 px-4 font-semibold">Төлөв</th>
+                <th className="py-3 px-4 font-semibold">Үйлдэл</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#e7e4de] dark:divide-[#262523]">
+              {filteredAlerts.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="py-8 px-4 text-center text-[#65635e] dark:text-[#8e8c87]">
+                    {alerts.length === 0
+                      ? 'Одоогоор бүртгэгдсэн анхааруулга алга байна.'
+                      : 'Шүүлтүүрт тохирох анхааруулга олдсонгүй.'}
+                  </td>
+                </tr>
+              ) : (
+                filteredAlerts.map((a) => {
+                  const camName =
+                    a.camera_name ||
+                    cameras.find((c) => c.camera_id === a.camera_id)?.name ||
+                    `${a.camera_id} — ${a.camera_location}`;
+                  return (
+                    <tr
+                      key={a.alert_id}
+                      className="hover:bg-[#f7f5f0] dark:hover:bg-[#161616] transition-colors"
+                    >
+                      <td className="py-3 px-4 font-mono-tabular font-semibold text-[#161616] dark:text-[#efece6] whitespace-nowrap">
+                        {a.alert_id}
+                      </td>
+                      <td className="py-3 px-4 font-mono-tabular text-[#65635e] dark:text-[#8e8c87] whitespace-nowrap">
+                        {a.timestamp}
+                      </td>
+                      <td className="py-3 px-4 whitespace-nowrap font-medium text-[#161616] dark:text-[#efece6]">
+                        {camName}
+                      </td>
+                      <td className="py-3 px-4 font-mono-tabular font-semibold text-[#161616] dark:text-[#efece6]">
+                        {Math.round(a.ml_score * 100)}%
+                      </td>
+                      <td className="py-3 px-4">
+                        <RiskBadge risk={a.risk_level} />
+                      </td>
+                      <td className="py-3 px-4 max-w-xs text-[#5e5c57] dark:text-[#bfbcb7]">
+                        {a.movement_summary}
+                      </td>
+                      <td className="py-3 px-4">
+                        <select
+                          value={a.review_status}
+                          onChange={(e) =>
+                            onSaveReview(a.alert_id, e.target.value as ReviewStatus, a.employee_notes)
+                          }
+                          className="px-2.5 py-1.5 text-[11px] border border-[#d7d3ca] dark:border-[#302f2f] rounded-[10px] bg-[#f7f5f0] dark:bg-[#161616] text-[#161616] dark:text-[#efece6] font-medium"
+                        >
+                          <option value="Шалгах шаардлагатай">Шалгах шаардлагатай</option>
+                          <option value="Баталгаажсан">Баталгаажсан</option>
+                          <option value="Буруу анхааруулга">Буруу анхааруулга</option>
+                        </select>
+                      </td>
+                      <td className="py-3 px-4">
+                        <button
+                          type="button"
+                          onClick={() => onOpenIncident(a.alert_id, a.camera_id)}
+                          className="rounded-full bg-[#161616] text-[#efece6] dark:bg-[#efece6] dark:text-[#161616] hover:opacity-90 px-3.5 py-1.5 text-[11px] font-semibold whitespace-nowrap transition-opacity cursor-pointer"
+                        >
+                          Шалгах
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+};

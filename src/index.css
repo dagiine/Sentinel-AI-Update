@@ -1,0 +1,148 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --cap-bg: #efece6;
+    --cap-surface: #ffffff;
+    --cap-surface-2: #e7e4de;
+    --cap-text: #161616;
+    --cap-text-muted: #65635e;
+    --cap-border: #d7d3ca;
+    --cap-border-strong: #bfbcb7;
+    --cap-ease: cubic-bezier(0.33, 1, 0.68, 1);
+  }
+
+  .dark {
+    --cap-bg: #040503;
+    --cap-surface: #111110;
+    --cap-surface-2: #161616;
+    --cap-text: #efece6;
+    --cap-text-muted: #8e8c87;
+    --cap-border: #302f2f;
+    --cap-border-strong: #464442;
+  }
+
+  html {
+    background-color: var(--cap-bg);
+    color: var(--cap-text);
+    scroll-behavior: smooth;
+    scroll-padding-top: 88px;
+  }
+
+  body {
+    background-color: var(--cap-bg);
+    color: var(--cap-text);
+    font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-synthesis: none;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    transition: background-color 0.25s var(--cap-ease), color 0.25s var(--cap-ease);
+  }
+
+  ::selection {
+    background: #161616;
+    color: #efece6;
+  }
+
+  .dark ::selection {
+    background: #efece6;
+    color: #040503;
+  }
+
+  :focus-visible {
+    outline: 2px solid #8e8c87;
+    outline-offset: 3px;
+  }
+}
+
+.font-mono-tabular {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Capital.xyz Signature Glow Button */
+@keyframes capital-glow-spin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+.capital-glow-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  padding: 1px;
+  overflow: hidden;
+  transition: transform 0.2s var(--cap-ease), box-shadow 0.2s var(--cap-ease);
+}
+
+.capital-glow-btn:hover {
+  transform: translateY(-1px);
+}
+
+.capital-glow-btn:active {
+  transform: translateY(0px);
+}
+
+.capital-glow-ring {
+  position: absolute;
+  inset: -120%;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    rgba(22, 22, 22, 0.25) 60deg,
+    transparent 120deg,
+    transparent 240deg,
+    rgba(22, 22, 22, 0.18) 300deg,
+    transparent 360deg
+  );
+  animation: capital-glow-spin 5s linear infinite;
+  pointer-events: none;
+}
+
+.dark .capital-glow-ring {
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    rgba(239, 236, 230, 0.42) 60deg,
+    transparent 120deg,
+    transparent 240deg,
+    rgba(165, 239, 217, 0.28) 300deg,
+    transparent 360deg
+  );
+}
+
+.capital-glow-inner {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 9999px;
+  width: 100%;
+  height: 100%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .capital-glow-ring {
+    animation: none;
+  }
+  .capital-glow-btn,
+  body {
+    transition: none;
+  }
+}

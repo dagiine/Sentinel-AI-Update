@@ -1,0 +1,230 @@
+import React, { useEffect, useRef } from 'react';
+import { Pause, Play, RotateCcw, VideoOff } from 'lucide-react';
+import { AlertItem, VideoClipItem } from '../data/mockData';
+import { SimulatedVideoCanvas } from './SimulatedVideoCanvas';
+
+interface VideoClipPlayerProps {
+  alert: AlertItem;
+  videoClip?: VideoClipItem;
+  scrubSec: number;
+  playing: boolean;
+  compact?: boolean;
+  onTogglePlay?: () => void;
+  onReset?: () => void;
+  onScrubChange?: (sec: number) => void;
+}
+
+export const VideoClipPlayer: React.FC<VideoClipPlayerProps> = ({
+  alert,
+  videoClip,
+  scrubSec,
+  playing,
+  compact = false,
+  onTogglePlay,
+  onReset,
+  onScrubChange,
+}) => {
+  const camLabel = `${alert.camera_id} — ${alert.camera_location}`;
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+
+  // Synchronize real uploaded HTML5 <video> with external play/scrub controls
+  useEffect(() => {
+    if (videoClip?.source_type !== 'cctv_clip' || !videoRef.current) return;
+    const vid = videoRef.current;
+    if (playing) {
+      if (vid.paused) {
+        void vid.play().catch(() => undefined);
+      }
+    } else if (!vid.paused) {
+      vid.pause();
+    }
+  }, [playing, videoClip?.source_type]);
+
+  useEffect(() => {
+    if (videoClip?.source_type !== 'cctv_clip' || !videoRef.current) return;
+    const vid = videoRef.current;
+    if (Math.abs(vid.currentTime - scrubSec) > 0.35) {
+      vid.currentTime = Math.max(0, Math.min(vid.duration || scrubSec, scrubSec));
+    }
+  }, [scrubSec, videoClip?.source_type]);
+
+  if (!videoClip || videoClip.source_type === 'unavailable') {
+    return (
+      <div className="rounded-[20px] border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] overflow-hidden">
+        <div className="bg-[#f7f5f0] dark:bg-[#161616] border-b border-[#e7e4de] dark:border-[#262523] px-3.5 py-2.5 text-xs font-semibold flex justify-between text-[#161616] dark:text-[#efece6]">
+          <span>{camLabel}</span>
+          <span className="text-[#ba3d2c] dark:text-[#ed5145] font-mono-tabular">Бичлэг олдсонгүй</span>
+        </div>
+        <div
+          className={`bg-[#141412] flex flex-col justify-between p-4 text-center ${
+            compact ? 'min-h-[165px]' : 'min-h-[240px]'
+          }`}
+        >
+          <div className="flex justify-between font-mono-tabular text-[11px] text-[#bfbcb7]">
+            <span>{alert.alert_id}</span>
+            <span>{alert.timestamp}</span>
+          </div>
+          <div className="py-3">
+            <VideoOff className="w-6 h-6 text-[#bfbcb7] mx-auto mb-1.5" />
+            <div className="text-xs font-semibold text-[#efece6]">Бичлэгийн эх үүсвэр байхгүй</div>
+            <div className="text-[11px] text-[#bfbcb7] mt-1">
+              {videoClip?.clip_window || 'Тухайн хугацааны камерын клип холбогдоогүй байна.'}
+            </div>
+          </div>
+          <div className="flex justify-between font-mono-tabular text-[10px] text-[#8e8c87]">
+            <span>Зохиомол бичлэг үүсгэхгүй</span>
+            <span>{alert.camera_id}</span>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (videoClip.source_type === 'cctv_clip' && videoClip.video_url) {
+    const dur = videoClip.duration_seconds || 13.0;
+    const inPeakWindow = Math.abs(scrubSec - videoClip.event_offset_sec) <= 1.8;
+    return (
+      <div className="rounded-[20px] border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] overflow-hidden">
+        <div className="bg-[#f7f5f0] dark:bg-[#161616] border-b border-[#e7e4de] dark:border-[#262523] px-3.5 py-2.5 text-xs font-semibold flex justify-between text-[#161616] dark:text-[#efece6]">
+          <span>{camLabel} · Байршуулсан бичлэг</span>
+          <span className="font-mono-tabular text-[11px] text-[#65635e] dark:text-[#a5efd9]">
+            {videoClip.clip_window}
+          </span>
+        </div>
+        <div className="relative bg-black aspect-video overflow-hidden">
+          <video
+            ref={videoRef}
+            src={videoClip.video_url}
+            controls
+            onTimeUpdate={(e) => {
+              if (onScrubChange) {
+                onScrubChange(Number(e.currentTarget.currentTime.toFixed(1)));
+              }
+            }}
+            className="w-full h-full object-contain bg-black"
+          />
+          {inPeakWindow && (
+            <div className="pointer-events-none absolute top-3 left-3 rounded-full bg-[#ed5145]/90 px-3 py-1 font-mono-tabular text-[11px] font-semibold text-white">
+              Оргил хөдөлгөөн · AI {Math.round(alert.ml_score * 100)}%
+            </div>
+          )}
+        </div>
+        {onTogglePlay && onReset && onScrubChange && (
+          <div className="p-3 bg-[#f7f5f0] dark:bg-[#161616] flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={onTogglePlay}
+              className="px-4 py-1.5 rounded-full bg-[#161616] text-[#efece6] dark:bg-[#efece6] dark:text-[#161616] hover:opacity-90 text-xs font-semibold flex items-center gap-1.5 transition-opacity cursor-pointer"
+            >
+              {playing ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+              {playing ? 'Түр зогсоох' : 'Тоглуулах'}
+            </button>
+            <button
+              type="button"
+              onClick={() => onScrubChange(Math.max(0, Number((videoClip.event_offset_sec - 1.5).toFixed(1))))}
+              className="px-3 py-1.5 rounded-full border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] hover:border-[#8e8c87] text-xs font-medium text-[#161616] dark:text-[#efece6] transition-colors cursor-pointer"
+            >
+              Оргил мөч ({videoClip.event_offset_sec.toFixed(1)}с)
+            </button>
+            <input
+              type="range"
+              min={0}
+              max={dur}
+              step={0.1}
+              value={Math.min(scrubSec, dur)}
+              onChange={(e) => onScrubChange(Number(e.target.value))}
+              aria-label="Байршуулсан видео цаг гүйлгэх"
+              className="flex-1 accent-[#161616] dark:accent-[#efece6] cursor-pointer"
+            />
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  const dur = videoClip.duration_seconds || 13.0;
+  const pct = Math.max(0, Math.min(100, Math.round((scrubSec / dur) * 100)));
+  const eventPct = Math.max(5, Math.min(95, Math.round((videoClip.event_offset_sec / dur) * 100)));
+  const phase =
+    scrubSec < videoClip.pre_seconds
+      ? `Өмнөх агшин (-${Math.max(0, videoClip.pre_seconds - scrubSec).toFixed(1)}с)`
+      : scrubSec <= videoClip.pre_seconds + 3.0
+        ? 'Илрүүлэлтийн мөч'
+        : `Дараах агшин (+${(scrubSec - videoClip.pre_seconds - 3.0).toFixed(1)}с)`;
+
+  return (
+    <div className="rounded-[20px] border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] overflow-hidden">
+      <div className="bg-[#f7f5f0] dark:bg-[#161616] border-b border-[#e7e4de] dark:border-[#262523] px-3.5 py-2.5 text-xs font-semibold flex justify-between items-center gap-2 text-[#161616] dark:text-[#efece6]">
+        <span className="flex items-center gap-2 truncate">
+          <span>{camLabel}</span>
+          <span className="text-[11px] font-mono-tabular text-[#65635e] dark:text-[#a5efd9]">
+            Симуляци клип
+          </span>
+        </span>
+        <span className="text-[11px] font-mono-tabular text-[#65635e] dark:text-[#8e8c87] shrink-0">
+          {playing ? 'Тоглуулж байна' : 'Зогссон'}
+        </span>
+      </div>
+
+      <div className={`relative bg-[#121210] border-b border-[#e7e4de] dark:border-[#262523] overflow-hidden ${compact ? 'aspect-video' : 'aspect-video'}`}>
+        <SimulatedVideoCanvas
+          cameraId={alert.camera_id}
+          mode="clip"
+          isOnline
+          scrubSec={scrubSec}
+          durationSec={dur}
+          mlScore={alert.ml_score}
+          className="absolute inset-0"
+        />
+
+        <div className="pointer-events-none absolute inset-x-3 bottom-2.5 z-10 space-y-1.5">
+          <div className="flex items-center justify-between text-[11px] font-mono-tabular text-[#efece6]">
+            <span>{phase}</span>
+            <span className="text-[#a5efd9]">
+              {scrubSec.toFixed(1)}с / {dur.toFixed(1)}с
+            </span>
+          </div>
+          <div className="relative h-1.5 bg-[#302f2f]/80 rounded-full overflow-hidden">
+            <div className="h-full bg-[#efece6]" style={{ width: `${pct}%` }} />
+            <div
+              className="absolute top-0 bottom-0 w-1 bg-[#ed5145]"
+              style={{ left: `${eventPct}%` }}
+              title="Илэрсэн мөч"
+            />
+          </div>
+        </div>
+      </div>
+
+      {onTogglePlay && onReset && onScrubChange && (
+        <div className="p-3 bg-[#f7f5f0] dark:bg-[#161616] flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={onTogglePlay}
+            className="px-4 py-1.5 rounded-full bg-[#161616] text-[#efece6] dark:bg-[#efece6] dark:text-[#161616] hover:opacity-90 text-xs font-semibold flex items-center gap-1.5 transition-opacity cursor-pointer"
+          >
+            {playing ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+            {playing ? 'Түр зогсоох' : 'Тоглуулах'}
+          </button>
+          <button
+            type="button"
+            onClick={onReset}
+            className="px-3 py-1.5 rounded-full border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] hover:border-[#8e8c87] text-xs font-medium text-[#161616] dark:text-[#efece6] flex items-center gap-1 transition-colors cursor-pointer"
+          >
+            <RotateCcw className="w-3 h-3" />
+            -{videoClip.pre_seconds}с
+          </button>
+          <input
+            type="range"
+            min={0}
+            max={dur}
+            step={0.2}
+            value={Math.min(scrubSec, dur)}
+            onChange={(e) => onScrubChange(Number(e.target.value))}
+            aria-label="Видео клипийн цаг гүйлгэх"
+            className="flex-1 accent-[#161616] dark:accent-[#efece6] cursor-pointer"
+          />
+        </div>
+      )}
+    </div>
+  );
+};

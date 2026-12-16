@@ -1,0 +1,491 @@
+import { initializeApp, getApp, getApps } from 'firebase/app';
+import {
+  createUserWithEmailAndPassword,
+  GoogleAuthProvider,
+  sendEmailVerification,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signOut,
+  updateProfile,
+  User,
+  getAuth,
+} from 'firebase/auth';
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocFromServer,
+  getFirestore,
+  limit,
+  onSnapshot,
+  query,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  where,
+} from 'firebase/firestore';
+import firebaseConfig from '../../firebase-applet-config.json';
+import { AlertItem, CameraItem, ReviewStatus, RiskLevel } from '../data/mockData';
+
+const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
+export const auth = getAuth(app);
+export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+export const googleProvider = new GoogleAuthProvider();
+
+export enum OperationType {
+  CREATE = 'create',
+  UPDATE = 'update',
+  DELETE = 'delete',
+  LIST = 'list',
+  GET = 'get',
+  WRITE = 'write',
+}
+
+export interface FirestoreErrorInfo {
+  error: string;
+  operationType: OperationType;
+  path: string | null;
+  authInfo: {
+    userId?: string | null;
+    email?: string | null;
+    emailVerified?: boolean | null;
+    isAnonymous?: boolean | null;
+    tenantId?: string | null;
+    providerInfo?: {
+      providerId?: string | null;
+      email?: string | null;
+    }[];
+  };
+}
+
+export function handleFirestoreError(
+  error: unknown,
+  operationType: OperationType,
+  path: string | null
+): never {
+  const errInfo: FirestoreErrorInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    authInfo: {
+      userId: auth.currentUser?.uid,
+      email: auth.currentUser?.email,
+      emailVerified: auth.currentUser?.emailVerified,
+      isAnonymous: auth.currentUser?.isAnonymous,
+      tenantId: auth.currentUser?.tenantId,
+      providerInfo:
+        auth.currentUser?.providerData?.map((provider) => ({
+          providerId: provider.providerId,
+          email: provider.email,
+        })) || [],
+    },
+    operationType,
+    path,
+  };
+  console.error('Firestore Error: ', JSON.stringify(errInfo));
+  throw new Error(JSON.stringify(errInfo));
+}
+
+async function testConnection() {
+  try {
+    await getDocFromServer(doc(db, 'test', 'connection'));
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('the client is offline')) {
+      console.error('Please check your Firebase configuration.');
+    }
+  }
+}
+void testConnection();
+
+export const signInWithGoogle = () => signInWithPopup(auth, googleProvider);
+export const logOut = () => signOut(auth);
+
+function toAuthEmail(identifier: string): { email: string; isSynthetic: boolean } {
+  const trimmed = identifier.trim().toLowerCase();
+  if (trimmed.includes('@')) {
+    return { email: trimmed, isSynthetic: false };
+  }
+  const cleanUser = trimmed.replace(/[^a-z0-9._-]/g, '') || 'operator';
+  return { email: `${cleanUser}@sentinel.local`, isSynthetic: true };
+}
+
+export interface AuthActionResult {
+  ok: boolean;
+  msg: string;
+  needsProviderEnable?: boolean;
+}
+
+function mapFirebaseAuthError(err: unknown): AuthActionResult {
+  const code =
+    typeof err === 'object' && err !== null && 'code' in err
+      ? String((err as { code?: unknown }).code)
+      : '';
+  if (code === 'auth/operation-not-allowed') {
+    return {
+      ok: false,
+      needsProviderEnable: true,
+      msg: 'Firebase Console -> Authentication -> Sign-in method хэсэгт Email/Password нэвтрэлтийг идэвхжүүлэх шаардлагатай. Эсвэл Google-ээр шууд нэвтэрч болно.',
+    };
+  }
+  if (code === 'auth/email-already-in-use') {
+    return { ok: false, msg: 'Энэ нэвтрэх нэр эсвэл имэйл аль хэдийн бүртгэгдсэн байна.' };
+  }
+  if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
+    return { ok: false, msg: 'Нэвтрэх нэр эсвэл нууц үг буруу байна.' };
+  }
+  if (code === 'auth/weak-password') {
+    return { ok: false, msg: 'Нууц үг хамгийн багадаа 6 тэмдэгт байх ёстой.' };
+  }
+  if (code === 'auth/invalid-email') {
+    return { ok: false, msg: 'Нэвтрэх нэр эсвэл имэйл хаягаа зөв оруулна уу.' };
+  }
+  return { ok: false, msg: 'Нэвтрэх үед алдаа гарлаа. Дахин оролдоно уу.' };
+}
+
+export async function registerWithCredentials(
+  identifier: string,
+  password: string,
+  displayName?: string
+): Promise<AuthActionResult> {
+  const cleanId = identifier.trim();
+  if (cleanId.length < 3) {
+    return { ok: false, msg: 'Нэвтрэх нэр эсвэл имэйл дор хаяж 3 тэмдэгт байна.' };
+  }
+  if (password.length < 6) {
+    return { ok: false, msg: 'Нууц үг дор хаяж 6 тэмдэгт байх ёстой.' };
+  }
+
+  const { email, isSynthetic } = toAuthEmail(cleanId);
+  const label = (displayName?.trim() || cleanId.split('@')[0] || 'Оператор').slice(0, 100);
+
+  try {
+    const cred = await createUserWithEmailAndPassword(auth, email, password);
+    await updateProfile(cred.user, { displayName: label });
+    if (!isSynthetic) {
+      void sendEmailVerification(cred.user).catch(() => undefined);
+    }
+    await syncUserProfile(cred.user, label);
+    return { ok: true, msg: 'Шинэ бүртгэл амжилттай үүсэж нэвтэрлээ.' };
+  } catch (err) {
+    return mapFirebaseAuthError(err);
+  }
+}
+
+export async function signInWithCredentials(
+  identifier: string,
+  password: string
+): Promise<AuthActionResult> {
+  if (!identifier.trim() || !password) {
+    return { ok: false, msg: 'Нэвтрэх нэр болон нууц үгээ оруулна уу.' };
+  }
+  const { email } = toAuthEmail(identifier);
+  try {
+    await signInWithEmailAndPassword(auth, email, password);
+    return { ok: true, msg: 'Амжилттай нэвтэрлээ.' };
+  } catch (err) {
+    return mapFirebaseAuthError(err);
+  }
+}
+
+function sanitizeId(raw: string, fallback: string, maxLen = 24): string {
+  const cleaned = raw
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9_-]/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, maxLen);
+  return cleaned.length >= 2 ? cleaned : fallback;
+}
+
+export async function syncUserProfile(user: User, overrideDisplayName?: string): Promise<void> {
+  const path = `users/${user.uid}`;
+  const ref = doc(db, 'users', user.uid);
+  const displayName = (
+    overrideDisplayName ||
+    user.displayName ||
+    user.email?.split('@')[0] ||
+    'Хэрэглэгч'
+  )
+    .trim()
+    .slice(0, 100);
+  const email = (user.email || 'user@sentinel.local').trim().slice(0, 160);
+
+  try {
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      await setDoc(ref, {
+        uid: user.uid,
+        displayName,
+        email,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await updateDoc(ref, {
+        displayName,
+        email,
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export interface RegisterCameraInput {
+  cameraId: string;
+  location: string;
+  sourceType: 'rtsp' | 'webrtc' | 'usb';
+  streamUrl: string;
+  resolution: string;
+  fps: number;
+  status: 'Онлайн' | 'Офлайн';
+}
+
+export function subscribeUserCameras(
+  uid: string,
+  onData: (cameras: CameraItem[]) => void,
+  onError?: (err: Error) => void
+): () => void {
+  const colPath = 'cameras';
+  const q = query(collection(db, colPath), where('ownerUid', '==', uid), limit(50));
+
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const items: CameraItem[] = snapshot.docs.map((d) => {
+        const data = d.data();
+        return {
+          docId: d.id,
+          camera_id: String(data.cameraId || d.id),
+          name: String(data.name || `${data.cameraId} — ${data.location}`),
+          location: String(data.location || 'Байршил'),
+          status: data.status === 'Офлайн' ? 'Офлайн' : 'Онлайн',
+          motion_status: String(data.motionStatus || 'Хэвийн'),
+          fps: Number(data.fps || 15),
+          resolution: String(data.resolution || '1920x1080'),
+          sourceType:
+            data.sourceType === 'webrtc' || data.sourceType === 'usb' ? data.sourceType : 'rtsp',
+          streamUrl: String(data.streamUrl || ''),
+          isRegistered: true,
+          last_frame_time: 'Шууд бүртгэл',
+          timeline: [
+            {
+              time: 'Бүртгэгдсэн',
+              event: `${data.sourceType === 'webrtc' ? 'Утасны WebRTC суваг' : data.sourceType === 'usb' ? 'USB камер' : 'IP/RTSP камер'} системд холбогдлоо.`,
+              score: 0.12,
+              risk: 'Бага' as RiskLevel,
+            },
+          ],
+        };
+      });
+      items.sort((a, b) => a.camera_id.localeCompare(b.camera_id));
+      onData(items);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, colPath);
+      } catch (wrapped) {
+        if (onError && wrapped instanceof Error) {
+          onError(wrapped);
+        }
+      }
+    }
+  );
+}
+
+export async function registerCameraInDb(
+  uid: string,
+  input: RegisterCameraInput
+): Promise<string> {
+  const safeCamId = sanitizeId(input.cameraId, `CAM-${Date.now().toString().slice(-4)}`, 24);
+  const safeLoc = input.location.trim().slice(0, 80) || 'Шинэ бүс';
+  const safeName = `${safeCamId} — ${safeLoc}`.slice(0, 120);
+  const safeStreamUrl = input.streamUrl.trim().slice(0, 240);
+  const safeResolution = (input.resolution.trim() || '1920x1080').slice(0, 20);
+  const safeFps = Math.max(1, Math.min(60, Math.round(Number(input.fps) || 15)));
+  const status: 'Онлайн' | 'Офлайн' = input.status === 'Офлайн' ? 'Офлайн' : 'Онлайн';
+  const motionStatus = status === 'Офлайн' ? 'Холболт тасарсан' : 'Хэвийн';
+
+  const docId = `${uid.slice(0, 12)}_${safeCamId}_${Date.now().toString().slice(-4)}`.replace(
+    /[^a-zA-Z0-9_-]/g,
+    '_'
+  );
+  const path = `cameras/${docId}`;
+
+  try {
+    await setDoc(doc(db, 'cameras', docId), {
+      ownerUid: uid,
+      cameraId: safeCamId,
+      name: safeName,
+      location: safeLoc,
+      sourceType: input.sourceType,
+      streamUrl: safeStreamUrl,
+      resolution: safeResolution,
+      fps: safeFps,
+      status,
+      motionStatus,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return safeCamId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function updateCameraInDb(
+  docId: string,
+  cameraId: string,
+  updates: {
+    location: string;
+    sourceType?: 'rtsp' | 'webrtc' | 'usb';
+    streamUrl?: string;
+    resolution?: string;
+    fps?: number;
+    status: 'Онлайн' | 'Офлайн';
+  }
+): Promise<void> {
+  const safeLoc = updates.location.trim().slice(0, 80) || 'Байршил';
+  const safeName = `${cameraId} — ${safeLoc}`.slice(0, 120);
+  const status: 'Онлайн' | 'Офлайн' = updates.status === 'Офлайн' ? 'Офлайн' : 'Онлайн';
+  const motionStatus = status === 'Офлайн' ? 'Холболт тасарсан' : 'Хэвийн';
+  const path = `cameras/${docId}`;
+
+  try {
+    await updateDoc(doc(db, 'cameras', docId), {
+      name: safeName,
+      location: safeLoc,
+      sourceType: updates.sourceType || 'rtsp',
+      streamUrl: (updates.streamUrl || '').trim().slice(0, 240),
+      resolution: (updates.resolution || '1920x1080').slice(0, 20),
+      fps: Math.max(1, Math.min(60, Math.round(Number(updates.fps) || 15))),
+      status,
+      motionStatus,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteCameraInDb(docId: string): Promise<void> {
+  const path = `cameras/${docId}`;
+  try {
+    await deleteDoc(doc(db, 'cameras', docId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export interface SavedAlertReview {
+  alertId: string;
+  cameraId: string;
+  cameraName: string;
+  cameraLocation: string;
+  timestampLabel: string;
+  mlScore: number;
+  riskLevel: RiskLevel;
+  movementSummary: string;
+  reviewStatus: ReviewStatus;
+  employeeNotes: string;
+  reviewedAt: string;
+}
+
+export function subscribeUserAlerts(
+  uid: string,
+  onData: (rows: SavedAlertReview[]) => void,
+  onError?: (err: Error) => void
+): () => void {
+  const colPath = 'alerts';
+  const q = query(collection(db, colPath), where('ownerUid', '==', uid), limit(50));
+
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const rows: SavedAlertReview[] = snapshot.docs.map((d) => {
+        const data = d.data();
+        const reviewStatus: ReviewStatus =
+          data.reviewStatus === 'Баталгаажсан' || data.reviewStatus === 'Буруу анхааруулга'
+            ? data.reviewStatus
+            : 'Шалгах шаардлагатай';
+        const riskLevel: RiskLevel =
+          data.riskLevel === 'Өндөр' || data.riskLevel === 'Дунд' || data.riskLevel === 'Бага'
+            ? data.riskLevel
+            : 'Дунд';
+        const cameraId = String(data.cameraId || 'CAM-01');
+        const cameraLocation = String(data.cameraLocation || 'Бүс');
+        return {
+          alertId: String(data.alertId || d.id),
+          cameraId,
+          cameraName: String(data.cameraName || `${cameraId} — ${cameraLocation}`),
+          cameraLocation,
+          timestampLabel: String(data.timestampLabel || data.reviewedAt || ''),
+          mlScore: typeof data.mlScore === 'number' ? data.mlScore : 0.72,
+          riskLevel,
+          movementSummary: String(data.movementSummary || 'Хөдөлгөөний хэв маягт сэжигтэй өөрчлөлт илэрсэн.'),
+          reviewStatus,
+          employeeNotes: String(data.employeeNotes || ''),
+          reviewedAt: String(data.reviewedAt || ''),
+        };
+      });
+      onData(rows);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, colPath);
+      } catch (wrapped) {
+        if (onError && wrapped instanceof Error) {
+          onError(wrapped);
+        }
+      }
+    }
+  );
+}
+
+export async function upsertAlertReviewInDb(
+  uid: string,
+  alert: AlertItem,
+  status: ReviewStatus,
+  notes: string,
+  reviewedAt: string
+): Promise<void> {
+  const safeAlertId = sanitizeId(alert.alert_id, 'INC-2026', 32);
+  const docId = `${uid.slice(0, 12)}_${safeAlertId}`.replace(/[^a-zA-Z0-9_-]/g, '_');
+  const path = `alerts/${docId}`;
+  const ref = doc(db, 'alerts', docId);
+
+  try {
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      await setDoc(ref, {
+        ownerUid: uid,
+        alertId: safeAlertId,
+        cameraId: sanitizeId(alert.camera_id, 'CAM-01', 24),
+        cameraName: (alert.camera_name || `${alert.camera_id} — ${alert.camera_location}`).slice(
+          0,
+          120
+        ),
+        cameraLocation: (alert.camera_location || 'Бүс').slice(0, 80),
+        timestampLabel: (alert.timestamp || reviewedAt).slice(0, 32),
+        mlScore: Math.max(0, Math.min(1, Number(alert.ml_score) || 0.5)),
+        riskLevel: alert.risk_level,
+        movementSummary: (alert.movement_summary || 'Хөдөлгөөн илэрсэн').slice(0, 300),
+        reviewStatus: status,
+        employeeNotes: notes.trim().slice(0, 500),
+        reviewedAt: reviewedAt.slice(0, 32),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await updateDoc(ref, {
+        reviewStatus: status,
+        employeeNotes: notes.trim().slice(0, 500),
+        reviewedAt: reviewedAt.slice(0, 32),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}

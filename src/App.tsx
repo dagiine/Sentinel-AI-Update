@@ -1,0 +1,1291 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  BarChart3,
+  Bell,
+  Home,
+  LogIn,
+  LogOut,
+  Moon,
+  Plus,
+  Settings,
+  Sun,
+  User as UserIcon,
+  Video,
+} from 'lucide-react';
+import { motion, useScroll } from 'motion/react';
+import { onAuthStateChanged, User } from 'firebase/auth';
+import {
+  ALERT_DISCLAIMER,
+  AlertItem,
+  CameraItem,
+  INITIAL_ALERTS,
+  INITIAL_CAMERAS,
+  INITIAL_VIDEO_CLIPS,
+  PageKey,
+  ReviewStatus,
+  VideoClipItem,
+  createSimulatedAlert,
+  formatNowTimestamp,
+} from './data/mockData';
+import {
+  auth,
+  deleteCameraInDb,
+  logOut,
+  registerCameraInDb,
+  RegisterCameraInput,
+  SavedAlertReview,
+  signInWithGoogle,
+  subscribeUserAlerts,
+  subscribeUserCameras,
+  syncUserProfile,
+  updateCameraInDb,
+  upsertAlertReviewInDb,
+} from './lib/firebase';
+import { usePhoneCameraViewer } from './hooks/usePhoneCameraViewer';
+import { AlertManagementView } from './components/AlertManagementView';
+import { AlertPopupModal } from './components/AlertPopupModal';
+import { AuthModal } from './components/AuthModal';
+import { CameraRegisterModal } from './components/CameraRegisterModal';
+import { DeleteCameraModal } from './components/DeleteCameraModal';
+import { HomePage } from './components/HomePage';
+import { IncidentDetailsView } from './components/IncidentDetailsView';
+import { MobileCameraPage } from './components/MobileCameraPage';
+import { MonitoringView } from './components/MonitoringView';
+import { PhoneConnectModal } from './components/PhoneConnectModal';
+import { ReportsView } from './components/ReportsView';
+import { SettingsView } from './components/SettingsView';
+import { VideoUploadModal } from './components/VideoUploadModal';
+
+// Дээд цэсний үндсэн хуудсууд
+const NAV_ITEMS: { key: PageKey; label: string; icon: React.ReactNode }[] = [
+  { key: 'home', label: 'Нүүр', icon: <Home className="w-5 h-5" /> },
+  { key: 'monitoring', label: 'Хяналт', icon: <Video className="w-5 h-5" /> },
+  { key: 'alerts', label: 'Анхааруулга', icon: <Bell className="w-5 h-5" /> },
+  { key: 'reports', label: 'Тайлан', icon: <BarChart3 className="w-5 h-5" /> },
+  { key: 'settings', label: 'Тохиргоо', icon: <Settings className="w-5 h-5" /> },
+];
+
+export default function App() {
+  // Хэрэв утасны хөтөч `/mobile?code=123456` хаягаар орвол шууд утасны камер дамжуулагч нээнэ
+  if (
+    typeof window !== 'undefined' &&
+    (window.location.pathname === '/mobile' ||
+      new URLSearchParams(window.location.search).get('mobile') === '1')
+  ) {
+    const code = new URLSearchParams(window.location.search).get('code') || '';
+    return <MobileCameraPage initialCode={code} />;
+  }
+
+  return <SentinelDashboardApp />;
+}
+
+function SentinelDashboardApp() {
+  // 1. Харагдах горим (Dark / Light)
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
+    if (typeof document !== 'undefined') {
+      return document.documentElement.classList.contains('dark') ? 'dark' : 'light';
+    }
+    return 'dark';
+  });
+
+  // 2. Firebase нэвтрэлтийн төлөв
+  const [user, setUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [authLoading, setAuthLoading] = useState(false);
+
+  // 3. Камер ба Анхааруулгын өгөгдөл (Зочин = demo өгөгдөл, Нэвтэрсэн = Firestore өгөгдөл)
+  const [demoCameras, setDemoCameras] = useState<CameraItem[]>(() =>
+    structuredClone(INITIAL_CAMERAS)
+  );
+  const [registeredCameras, setRegisteredCameras] = useState<CameraItem[]>([]);
+  const [baseAlerts, setBaseAlerts] = useState<AlertItem[]>(() => structuredClone(INITIAL_ALERTS));
+  const [userSessionAlerts, setUserSessionAlerts] = useState<AlertItem[]>([]);
+  const [savedReviews, setSavedReviews] = useState<SavedAlertReview[]>([]);
+  const [videoClips, setVideoClips] = useState<Record<string, VideoClipItem>>(() =>
+    structuredClone(INITIAL_VIDEO_CLIPS)
+  );
+
+  // 4. Хуудас ба сонгосон камер / үйл явдал
+  const [currentPage, setCurrentPage] = useState<PageKey>('home');
+  const [selectedCameraId, setSelectedCameraId] = useState<string>('CAM-01');
+  const [selectedAlertId, setSelectedAlertId] = useState<string>('INC-2026-114');
+
+  // 5. Цонх (Modal)-уудын төлөв
+  const [seenPopupAlertIds, setSeenPopupAlertIds] = useState<string[]>(['INC-2026-114']);
+  const [activePopupAlertId, setActivePopupAlertId] = useState<string | null>(null);
+  const [openPhoneDialog, setOpenPhoneDialog] = useState<boolean>(false);
+  const [openRegisterDialog, setOpenRegisterDialog] = useState<boolean>(false);
+  const [openUploadDialog, setOpenUploadDialog] = useState<boolean>(false);
+  const [openAuthDialog, setOpenAuthDialog] = useState<boolean>(false);
+  const [authModalMode, setAuthModalMode] = useState<'login' | 'register'>('login');
+  const [pendingDeleteCam, setPendingDeleteCam] = useState<{
+    kind: 'registered' | 'demo';
+    docId?: string;
+    cameraId: string;
+    name: string;
+  } | null>(null);
+  const [deletingCam, setDeletingCam] = useState<boolean>(false);
+
+  // 6. Видео клип тоглуулагчийн төлөв
+  const [popupPlayClip, setPopupPlayClip] = useState<boolean>(false);
+  const [popupScrubSec, setPopupScrubSec] = useState<number>(5.0);
+  const [isPlayingEvidence, setIsPlayingEvidence] = useState(false);
+  const [scrubSec, setScrubSec] = useState(5.0);
+
+  // 7. Тохиргооны хуудасны төлөв
+  const [dataMode, setDataMode] = useState<'mock' | 'api'>('mock');
+  const [apiBaseUrl, setApiBaseUrl] = useState<string>('https://localhost:8000');
+  const [settingsFeedback, setSettingsFeedback] = useState<{ ok: boolean; msg: string } | null>(
+    null
+  );
+
+  const { scrollYProgress } = useScroll();
+
+  // Утасны камер 6 оронтой кодоор холбох hook
+  const {
+    phoneCamLabel,
+    phonePairingCode,
+    phonePairingNote,
+    setPhonePairingNote,
+    phoneLiveConnected,
+    phoneDeviceName,
+    phoneLiveStream,
+    phoneLiveFrameUrl,
+    phonePublicOrigin,
+    setPhonePublicOrigin,
+    phoneQrUrl,
+    generatePairingCode,
+    checkPairingStatus,
+  } = usePhoneCameraViewer({
+    openPhoneDialog,
+    onPhoneConnected: (camId) => setSelectedCameraId(camId),
+  });
+
+  // Идэвхтэй камеруудын жагсаалт (+ холбогдсон утасны камер)
+  const cameras = useMemo(() => {
+    const base = user ? registeredCameras : demoCameras;
+    if (!phoneLiveConnected) return base;
+
+    const liveMobileCam: CameraItem = {
+      camera_id: 'CAM-MOBILE',
+      name: `CAM-MOBILE — ${phoneCamLabel.trim() || phoneDeviceName}`,
+      location: phoneDeviceName || 'Утасны камер',
+      status: 'Онлайн',
+      motion_status: 'Хэвийн',
+      fps: 15,
+      resolution: '640x360',
+      last_frame_time: 'Шууд урсгал',
+      sourceType: 'webrtc',
+      isRegistered: false,
+      timeline: [
+        {
+          time: formatNowTimestamp().slice(11),
+          event: `${phoneDeviceName} төхөөрөмж QR холболтоор шууд дамжуулж эхэллээ`,
+          score: 0.14,
+          risk: 'Бага',
+        },
+      ],
+    };
+    return [liveMobileCam, ...base.filter((c) => c.camera_id !== 'CAM-MOBILE')];
+  }, [user, registeredCameras, demoCameras, phoneLiveConnected, phoneCamLabel, phoneDeviceName]);
+
+  const visibleNavItems = useMemo(
+    () => (user ? NAV_ITEMS.filter((item) => item.key !== 'home') : NAV_ITEMS),
+    [user]
+  );
+
+  // Анхааруулгын жагсаалтыг нэгтгэж эрэмбэлэх (Шалгах шаардлагатай -> Шинэ огноо)
+  const alerts = useMemo(() => {
+    if (user) {
+      const firestoreById = new Map(savedReviews.map((r) => [r.alertId, r]));
+      const mergedMap = new Map<string, AlertItem>();
+
+      savedReviews.forEach((r) => {
+        mergedMap.set(r.alertId, {
+          alert_id: r.alertId,
+          timestamp: r.timestampLabel || r.reviewedAt || formatNowTimestamp(),
+          camera_id: r.cameraId,
+          camera_name: r.cameraName,
+          camera_location: r.cameraLocation,
+          video_clip_id: '',
+          ml_score: r.mlScore,
+          logistic_regression_score: Number(Math.max(0.35, r.mlScore - 0.04).toFixed(2)),
+          random_forest_score: Number(Math.min(0.98, r.mlScore + 0.03).toFixed(2)),
+          risk_level: r.riskLevel,
+          review_status: r.reviewStatus,
+          is_new: r.reviewStatus === 'Шалгах шаардлагатай',
+          movement_summary: r.movementSummary,
+          movement_features: {
+            orientation_changes_count: 2,
+            hand_duration_sec: 1.8,
+            sequence_duration_sec: 3.0,
+            body_orientation_changes: 'PoseLift траекторид хөдөлгөөний өөрчлөлт илэрсэн',
+            hand_position_changes: 'Гарын байрлалын өөрчлөлт бүртгэгдсэн',
+            movement_sequence: 'Орсон → Шалгагдсан цонх → Гарсан',
+            movement_duration: '3.0 секунд',
+          },
+          genai_explanation: r.movementSummary,
+          employee_notes: r.employeeNotes,
+          reviewed_at: r.reviewedAt,
+          review_history: r.reviewedAt
+            ? [
+                {
+                  reviewed_at: r.reviewedAt,
+                  reviewed_by: user.displayName || 'Хэрэглэгч',
+                  status: r.reviewStatus,
+                  notes: r.employeeNotes,
+                },
+              ]
+            : [],
+        });
+      });
+
+      userSessionAlerts.forEach((sessionItem) => {
+        const saved = firestoreById.get(sessionItem.alert_id);
+        mergedMap.set(
+          sessionItem.alert_id,
+          saved
+            ? {
+                ...sessionItem,
+                review_status: saved.reviewStatus,
+                employee_notes: saved.employeeNotes,
+                reviewed_at: saved.reviewedAt || sessionItem.reviewed_at,
+                is_new: saved.reviewStatus === 'Шалгах шаардлагатай',
+              }
+            : sessionItem
+        );
+      });
+
+      return Array.from(mergedMap.values()).sort((a, b) => {
+        const aPend = a.review_status === 'Шалгах шаардлагатай' ? 0 : 1;
+        const bPend = b.review_status === 'Шалгах шаардлагатай' ? 0 : 1;
+        if (aPend !== bPend) return aPend - bPend;
+        return b.timestamp.localeCompare(a.timestamp);
+      });
+    }
+
+    return [...baseAlerts].sort((a, b) => {
+      const aPend = a.review_status === 'Шалгах шаардлагатай' ? 0 : 1;
+      const bPend = b.review_status === 'Шалгах шаардлагатай' ? 0 : 1;
+      if (aPend !== bPend) return aPend - bPend;
+      return b.timestamp.localeCompare(a.timestamp);
+    });
+  }, [user, savedReviews, userSessionAlerts, baseAlerts]);
+
+  const suggestedCameraId = useMemo(
+    () => `CAM-${String(cameras.length + 1).padStart(2, '0')}`,
+    [cameras.length]
+  );
+
+  // Dark/Light горимыг HTML class болон localStorage-д хадгалах
+  useEffect(() => {
+    const root = document.documentElement;
+    if (theme === 'dark') root.classList.add('dark');
+    else root.classList.remove('dark');
+
+    try {
+      localStorage.setItem('sentinel-theme', theme);
+    } catch {
+      // Storage алдааг алгасах
+    }
+
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', theme === 'dark' ? '#040503' : '#efece6');
+    }
+  }, [theme]);
+
+  const toggleTheme = () => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+
+  // Firebase Auth төлөв дагах
+  useEffect(() => {
+    return onAuthStateChanged(auth, (nextUser) => {
+      setUser(nextUser);
+      setAuthReady(true);
+      if (nextUser) {
+        setCurrentPage((prev) => (prev === 'home' ? 'monitoring' : prev));
+        void syncUserProfile(nextUser).catch((err) => console.error('Profile sync error:', err));
+      } else {
+        setRegisteredCameras([]);
+        setSavedReviews([]);
+        setUserSessionAlerts([]);
+        setCurrentPage('home');
+      }
+    });
+  }, []);
+
+  // Сонгосон камер устгагдвал автоматаар эхний камер руу шилжүүлэх
+  useEffect(() => {
+    if (cameras.length === 0) {
+      setSelectedCameraId('');
+      return;
+    }
+    if (!cameras.some((c) => c.camera_id === selectedCameraId)) {
+      setSelectedCameraId(cameras[0].camera_id);
+    }
+  }, [cameras, selectedCameraId]);
+
+  // Нэвтэрсэн хэрэглэгчийн камер болон анхааруулгыг Firestore-оос шууд унших
+  const uid = user?.uid ?? null;
+  useEffect(() => {
+    if (!authReady || !uid) return;
+    const unsubCams = subscribeUserCameras(uid, setRegisteredCameras);
+    const unsubAlerts = subscribeUserAlerts(uid, setSavedReviews);
+    return () => {
+      unsubCams();
+      unsubAlerts();
+    };
+  }, [authReady, uid]);
+
+  // Бодит цаг шинэчлэх
+  const [nowDisplay, setNowDisplay] = useState(() => formatNowTimestamp());
+  useEffect(() => {
+    const id = setInterval(() => setNowDisplay(formatNowTimestamp()), 1000);
+    return () => clearInterval(id);
+  }, []);
+
+  // Видео клип тоглуулагчийн таймер
+  const activeAlert = useMemo(
+    () => alerts.find((a) => a.alert_id === selectedAlertId) ?? alerts[0],
+    [alerts, selectedAlertId]
+  );
+  const popupAlert = useMemo(
+    () => (activePopupAlertId ? alerts.find((a) => a.alert_id === activePopupAlertId) ?? null : null),
+    [alerts, activePopupAlertId]
+  );
+
+  useEffect(() => {
+    if (!isPlayingEvidence || !activeAlert) return;
+    const dur = videoClips[activeAlert.video_clip_id]?.duration_seconds || 13.0;
+    const id = setInterval(() => {
+      setScrubSec((prev) => (prev >= dur ? 0.0 : Number((prev + 0.1).toFixed(1))));
+    }, 100);
+    return () => clearInterval(id);
+  }, [isPlayingEvidence, activeAlert, videoClips]);
+
+  useEffect(() => {
+    if (!popupPlayClip || !popupAlert) return;
+    const dur = videoClips[popupAlert.video_clip_id]?.duration_seconds || 13.0;
+    const id = setInterval(() => {
+      setPopupScrubSec((prev) => (prev >= dur ? 0.0 : Number((prev + 0.1).toFixed(1))));
+    }, 100);
+    return () => clearInterval(id);
+  }, [popupPlayClip, popupAlert, videoClips]);
+
+  // Escape товч дарахад бүх modal хаах
+  useEffect(() => {
+    if (
+      !openPhoneDialog &&
+      !openRegisterDialog &&
+      !openUploadDialog &&
+      !openAuthDialog &&
+      !pendingDeleteCam &&
+      !popupAlert
+    ) {
+      return;
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpenPhoneDialog(false);
+        setOpenRegisterDialog(false);
+        setOpenUploadDialog(false);
+        setOpenAuthDialog(false);
+        setPendingDeleteCam(null);
+        setActivePopupAlertId(null);
+        setPopupPlayClip(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    openPhoneDialog,
+    openRegisterDialog,
+    openUploadDialog,
+    openAuthDialog,
+    pendingDeleteCam,
+    popupAlert,
+  ]);
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, [currentPage]);
+
+  const sortedByDateDesc = useMemo(
+    () => [...alerts].sort((a, b) => b.timestamp.localeCompare(a.timestamp)),
+    [alerts]
+  );
+
+  const isMonitoringView =
+    currentPage === 'monitoring' ||
+    currentPage === 'dashboard' ||
+    (Boolean(user) && currentPage === 'home');
+
+  // Хяналтын дэлгэц дээр шинэ анхааруулга орж ирвэл popup харуулах
+  useEffect(() => {
+    if (!isMonitoringView || activePopupAlertId !== null) return;
+    const firstUnseen = sortedByDateDesc.find(
+      (a) =>
+        a.is_new &&
+        a.review_status === 'Шалгах шаардлагатай' &&
+        !seenPopupAlertIds.includes(a.alert_id)
+    );
+    if (firstUnseen) {
+      setSeenPopupAlertIds((prev) => [...prev, firstUnseen.alert_id]);
+      setActivePopupAlertId(firstUnseen.alert_id);
+    }
+  }, [isMonitoringView, activePopupAlertId, sortedByDateDesc, seenPopupAlertIds]);
+
+  const pendingCamIds = useMemo(
+    () =>
+      new Set(
+        alerts.filter((a) => a.review_status === 'Шалгах шаардлагатай').map((a) => a.camera_id)
+      ),
+    [alerts]
+  );
+  const pendingCount = useMemo(
+    () => alerts.filter((a) => a.review_status === 'Шалгах шаардлагатай').length,
+    [alerts]
+  );
+  const onlineCameraCount = useMemo(
+    () => cameras.filter((c) => c.status === 'Онлайн').length,
+    [cameras]
+  );
+  const selectedCamera = cameras.find((c) => c.camera_id === selectedCameraId) ?? cameras[0] ?? null;
+
+  // --- Үйлдэл (Action) функцүүд ---
+  const handleOpenAuth = (mode: 'login' | 'register' = 'login') => {
+    setActivePopupAlertId(null);
+    setAuthModalMode(mode);
+    setOpenAuthDialog(true);
+  };
+
+  const handleGoogleSignIn = async () => {
+    setAuthLoading(true);
+    try {
+      await signInWithGoogle();
+    } catch (err) {
+      console.error('Sign in failed:', err);
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    try {
+      await logOut();
+    } catch (err) {
+      console.error('Sign out failed:', err);
+    }
+  };
+
+  const handleRegisterCamera = async (
+    input: RegisterCameraInput
+  ): Promise<{ ok: boolean; msg: string }> => {
+    const cleanCamId = input.cameraId.trim().toUpperCase();
+    const cleanLoc = input.location.trim();
+
+    if (!user) {
+      const demoCam: CameraItem = {
+        camera_id: cleanCamId,
+        name: `${cleanCamId} — ${cleanLoc}`,
+        location: cleanLoc,
+        status: input.status,
+        motion_status: input.status === 'Офлайн' ? 'Холболт тасарсан' : 'Хэвийн',
+        fps: input.fps,
+        resolution: input.resolution,
+        last_frame_time: formatNowTimestamp(),
+        timeline: [
+          {
+            time: formatNowTimestamp().slice(11),
+            event: 'Демо горимд түр бүртгэгдсэн суваг',
+            score: 0.18,
+            risk: 'Бага',
+          },
+        ],
+        sourceType: input.sourceType,
+        streamUrl: input.streamUrl || '',
+        isRegistered: false,
+      };
+      setDemoCameras((prev) => [...prev, demoCam]);
+      setSelectedCameraId(cleanCamId);
+      return {
+        ok: true,
+        msg: `${cleanCamId} — ${cleanLoc} демо горимд нэмэгдлээ (хадгалах бол нэвтэрнэ үү).`,
+      };
+    }
+
+    try {
+      const createdId = await registerCameraInDb(user.uid, input);
+      setSelectedCameraId(createdId);
+      return { ok: true, msg: `${createdId} — ${cleanLoc} амжилттай бүртгэгдлээ.` };
+    } catch {
+      return { ok: false, msg: 'Камер бүртгэх үед алдаа гарлаа. Дахин оролдоно уу.' };
+    }
+  };
+
+  const confirmDeleteCamera = async () => {
+    if (!pendingDeleteCam) return;
+    setDeletingCam(true);
+    try {
+      if (pendingDeleteCam.kind === 'registered' && pendingDeleteCam.docId) {
+        await deleteCameraInDb(pendingDeleteCam.docId);
+      } else {
+        setDemoCameras((prev) => prev.filter((c) => c.camera_id !== pendingDeleteCam.cameraId));
+      }
+      if (selectedCameraId === pendingDeleteCam.cameraId) {
+        const nextCam = cameras.find((c) => c.camera_id !== pendingDeleteCam.cameraId);
+        setSelectedCameraId(nextCam?.camera_id || '');
+      }
+      setPendingDeleteCam(null);
+    } catch (err) {
+      console.error('Delete camera error:', err);
+    } finally {
+      setDeletingCam(false);
+    }
+  };
+
+  const handleSimulateDetection = (camId: string, openIncidentDirectly = false) => {
+    const cam = cameras.find((c) => c.camera_id === camId) ??
+      cameras[0] ?? {
+        camera_id: 'DEMO-01',
+        name: 'DEMO-01 — Симуляци суваг',
+        location: 'Симуляци',
+        status: 'Онлайн' as const,
+      };
+
+    const { alert: newAlert, videoClip: newClip } = createSimulatedAlert(
+      cam.camera_id,
+      cam.location,
+      alerts.length,
+      cam.status,
+      cam.name
+    );
+
+    if (user) {
+      setUserSessionAlerts((prev) => [newAlert, ...prev]);
+      void upsertAlertReviewInDb(
+        user.uid,
+        newAlert,
+        newAlert.review_status,
+        newAlert.employee_notes,
+        newAlert.timestamp
+      ).catch((err) => console.error('Save alert error:', err));
+    } else {
+      setBaseAlerts((prev) => [newAlert, ...prev]);
+    }
+
+    setVideoClips((prev) => ({ ...prev, [newClip.clip_id]: newClip }));
+    setSelectedAlertId(newAlert.alert_id);
+    setSeenPopupAlertIds((prev) =>
+      prev.includes(newAlert.alert_id) ? prev : [...prev, newAlert.alert_id]
+    );
+
+    const hms = nowDisplay.slice(11);
+    setDemoCameras((prev) =>
+      prev.map((c) =>
+        c.camera_id === cam.camera_id
+          ? {
+              ...c,
+              motion_status: 'Анхааруулгатай',
+              last_frame_time: nowDisplay,
+              timeline: [
+                {
+                  time: hms,
+                  event: `[Жишээ] ${newAlert.movement_summary} (${newAlert.alert_id})`,
+                  score: newAlert.ml_score,
+                  risk: newAlert.risk_level,
+                },
+                ...c.timeline,
+              ],
+            }
+          : c
+      )
+    );
+
+    if (openIncidentDirectly) {
+      setActivePopupAlertId(null);
+      setCurrentPage('incident_details');
+    } else {
+      setActivePopupAlertId(newAlert.alert_id);
+    }
+  };
+
+  const handleOpenIncident = (alertId: string, camId?: string) => {
+    setSelectedAlertId(alertId);
+    if (camId) setSelectedCameraId(camId);
+    setActivePopupAlertId(null);
+    setPopupPlayClip(false);
+    setCurrentPage('incident_details');
+  };
+
+  const handleVideoAnalysisComplete = (newAlert: AlertItem, newClip: VideoClipItem) => {
+    if (user) {
+      setUserSessionAlerts((prev) => [newAlert, ...prev]);
+      void upsertAlertReviewInDb(
+        user.uid,
+        newAlert,
+        newAlert.review_status,
+        newAlert.employee_notes,
+        newAlert.timestamp
+      ).catch((err) => console.error('Save uploaded alert error:', err));
+    } else {
+      setBaseAlerts((prev) => [newAlert, ...prev]);
+    }
+    setVideoClips((prev) => ({ ...prev, [newClip.clip_id]: newClip }));
+    setSelectedAlertId(newAlert.alert_id);
+    setSeenPopupAlertIds((prev) =>
+      prev.includes(newAlert.alert_id) ? prev : [...prev, newAlert.alert_id]
+    );
+    setScrubSec(Math.max(0, Number((newClip.event_offset_sec - 1.5).toFixed(1))));
+    setIsPlayingEvidence(false);
+    setActivePopupAlertId(null);
+    setOpenUploadDialog(false);
+    setCurrentPage('incident_details');
+  };
+
+  const handleSaveReview = async (
+    alertId: string,
+    status: ReviewStatus,
+    notes: string
+  ): Promise<{ ok: boolean; msg: string }> => {
+    const reviewedAt = formatNowTimestamp();
+    const targetAlert = alerts.find((a) => a.alert_id === alertId) ?? alerts[0];
+    const historyEntry = {
+      reviewed_at: reviewedAt,
+      reviewed_by: user?.displayName || 'Ээлжийн менежер',
+      status,
+      notes,
+    };
+
+    if (dataMode === 'api') {
+      const clean = apiBaseUrl.trim().replace(/\/+$/, '');
+      try {
+        const resp = await fetch(`${clean}/api/alerts/${alertId}/review`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            review_status: status,
+            employee_notes: notes,
+            reviewed_by: user?.displayName || 'Ээлжийн менежер',
+            reviewed_at: reviewedAt,
+          }),
+        });
+        if (!resp.ok) {
+          return {
+            ok: false,
+            msg: `POST /api/alerts/${alertId}/review HTTP алдаа: ${resp.status}`,
+          };
+        }
+      } catch {
+        return { ok: false, msg: `Сервертэй холбогдож чадсангүй (${clean}).` };
+      }
+    }
+
+    if (user && targetAlert) {
+      try {
+        await upsertAlertReviewInDb(user.uid, targetAlert, status, notes, reviewedAt);
+      } catch (err) {
+        console.error('Review save error:', err);
+      }
+    }
+
+    const applyUpdate = (list: AlertItem[]) =>
+      list.map((a) =>
+        a.alert_id === alertId
+          ? {
+              ...a,
+              review_status: status,
+              employee_notes: notes,
+              is_new: false,
+              reviewed_at: reviewedAt,
+              review_history: [historyEntry, ...a.review_history],
+            }
+          : a
+      );
+
+    if (user) setUserSessionAlerts(applyUpdate);
+    else setBaseAlerts(applyUpdate);
+
+    return { ok: true, msg: `${alertId} шалгалт хадгалагдлаа (${reviewedAt}).` };
+  };
+
+  const handleCheckBackendHealth = async (urlToCheck: string) => {
+    const clean = urlToCheck.trim().replace(/\/+$/, '');
+    try {
+      const resp = await fetch(`${clean}/api/statistics`);
+      if (resp.ok) {
+        setSettingsFeedback({ ok: true, msg: `Серверийн холболт амжилттай (${resp.status})` });
+      } else {
+        setSettingsFeedback({ ok: false, msg: `HTTP алдаа буцаалаа: ${resp.status}` });
+      }
+    } catch {
+      setSettingsFeedback({
+        ok: false,
+        msg: `Холбогдож чадсангүй: ${clean}/api/statistics хаяг дээр FastAPI сервер ажиллаагүй байна.`,
+      });
+    }
+  };
+
+  const openPhoneConnect = () => {
+    setActivePopupAlertId(null);
+    setPhonePairingNote(null);
+    setOpenPhoneDialog(true);
+  };
+
+  const isAlertPopupOpen =
+    Boolean(popupAlert) &&
+    !openPhoneDialog &&
+    !openRegisterDialog &&
+    !openUploadDialog &&
+    !openAuthDialog &&
+    !pendingDeleteCam;
+
+  const isAnyModalOpen =
+    openPhoneDialog ||
+    openRegisterDialog ||
+    openUploadDialog ||
+    openAuthDialog ||
+    Boolean(pendingDeleteCam) ||
+    isAlertPopupOpen;
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    document.body.style.overflow = isAnyModalOpen ? 'hidden' : '';
+    return () => {
+      document.body.style.overflow = '';
+    };
+  }, [isAnyModalOpen]);
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[#efece6] text-[#161616] dark:bg-[#040503] dark:text-[#efece6] transition-colors duration-300 relative">
+      {/* ДЭЭД НАВИГАЦИЙН ХЭСЭГ */}
+      <header
+        className={`sticky top-0 z-50 border-b border-[#d7d3ca] dark:border-[#262523] bg-[#efece6]/92 dark:bg-[#040503]/92 backdrop-blur-xl transition-[filter,background-color,border-color] duration-200 ${
+          isAnyModalOpen ? 'blur-[2px] pointer-events-none select-none' : ''
+        }`}
+      >
+        <div className="mx-auto max-w-[1280px] px-5 sm:px-8 lg:px-12 h-[72px] flex items-center justify-between gap-4">
+          <button
+            type="button"
+            onClick={() => setCurrentPage(user ? 'monitoring' : 'home')}
+            className="text-base sm:text-lg font-bold tracking-[0.14em] uppercase text-[#161616] dark:text-[#efece6] whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            SENTINEL AI
+          </button>
+
+          <nav
+            aria-label="Үндсэн цэс"
+            className="hidden lg:flex items-center gap-6 text-sm font-medium"
+          >
+            {visibleNavItems.map((item) => {
+              const active =
+                currentPage === item.key ||
+                (item.key === 'monitoring' && currentPage === 'dashboard') ||
+                (item.key === 'alerts' && currentPage === 'incident_details');
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => setCurrentPage(item.key)}
+                  className={`relative py-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                    active
+                      ? 'text-[#161616] dark:text-[#efece6]'
+                      : 'text-[#65635e] hover:text-[#161616] dark:text-[#8e8c87] dark:hover:text-[#efece6]'
+                  }`}
+                >
+                  <span>
+                    {item.label}
+                    {item.key === 'alerts' && pendingCount > 0 ? ` · ${pendingCount}` : ''}
+                  </span>
+                  {active && (
+                    <motion.span
+                      layoutId="navActiveUnderline"
+                      transition={{ type: 'spring', stiffness: 380, damping: 32 }}
+                      className="absolute inset-x-0 bottom-0 h-[1.5px] bg-[#161616] dark:bg-[#efece6]"
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={theme === 'dark' ? 'Цайвар горим руу шилжих' : 'Харанхуй горим руу шилжих'}
+              aria-pressed={theme === 'dark'}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#161616] hover:border-[#8e8c87] text-[#161616] dark:text-[#efece6] transition-colors shrink-0 cursor-pointer"
+            >
+              {theme === 'dark' ? (
+                <Sun className="w-4 h-4 text-[#ebdb78]" aria-hidden="true" />
+              ) : (
+                <Moon className="w-4 h-4 text-[#161616]" aria-hidden="true" />
+              )}
+            </button>
+
+            {user && (
+              <button
+                type="button"
+                onClick={() => {
+                  setActivePopupAlertId(null);
+                  setOpenRegisterDialog(true);
+                }}
+                className="capital-glow-btn inline-flex cursor-pointer"
+              >
+                <span className="capital-glow-ring" aria-hidden="true" />
+                <span className="capital-glow-inner bg-[#161616] text-[#efece6] dark:bg-[#efece6] dark:text-[#161616] px-3 sm:px-4 py-2 text-xs font-semibold whitespace-nowrap">
+                  <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span className="hidden sm:inline">Камер бүртгэх</span>
+                </span>
+              </button>
+            )}
+
+            {user ? (
+              <div className="flex items-center gap-1.5 rounded-full border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#161616] pl-2.5 pr-1.5 py-1 text-xs">
+                <UserIcon className="w-3.5 h-3.5 text-[#237a4b] dark:text-[#5fb477] shrink-0" />
+                <span className="hidden sm:inline font-medium text-[#161616] dark:text-[#efece6] max-w-[110px] truncate">
+                  {user.displayName?.split(' ')[0] || user.email?.split('@')[0]}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  aria-label="Гарах"
+                  title="Гарах"
+                  className="p-1 rounded-full text-[#65635e] dark:text-[#8e8c87] hover:text-[#ba3d2c] dark:hover:text-[#ed5145] cursor-pointer"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => handleOpenAuth('login')}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#161616] hover:border-[#8e8c87] px-3 sm:px-3.5 py-2 text-xs font-semibold text-[#161616] dark:text-[#efece6] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <LogIn className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Нэвтрэх</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Гар утас ба таблет цэс */}
+        <nav
+          aria-label="Гар утас болон таблетын цэс"
+          className="lg:hidden border-t border-[#e7e4de] dark:border-[#262523] bg-[#efece6]/96 dark:bg-[#040503]/96"
+        >
+          <div className="mx-auto max-w-[1280px] px-2 sm:px-6 h-12 flex items-center justify-around gap-1">
+            {visibleNavItems.map((item) => {
+              const active =
+                currentPage === item.key ||
+                (item.key === 'monitoring' && currentPage === 'dashboard') ||
+                (item.key === 'alerts' && currentPage === 'incident_details');
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => setCurrentPage(item.key)}
+                  aria-label={item.label}
+                  aria-current={active ? 'page' : undefined}
+                  className={`relative flex items-center justify-center rounded-full px-3 py-1.5 sm:px-4 text-xs font-semibold transition-colors cursor-pointer ${
+                    active
+                      ? 'text-[#161616] dark:text-[#efece6] bg-[#ffffff] dark:bg-[#1c1b19] border border-[#d7d3ca] dark:border-[#3d3b38] shadow-xs'
+                      : 'text-[#65635e] dark:text-[#8e8c87] hover:text-[#161616] dark:hover:text-[#efece6]'
+                  }`}
+                >
+                  <span className="flex sm:hidden relative items-center justify-center w-5 h-5">
+                    {item.icon}
+                    {item.key === 'alerts' && pendingCount > 0 && (
+                      <span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-[#ed5145]" />
+                    )}
+                  </span>
+                  <span className="hidden sm:inline-flex items-center whitespace-nowrap">
+                    {item.label}
+                    {item.key === 'alerts' && pendingCount > 0 ? ` · ${pendingCount}` : ''}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </nav>
+
+        <motion.div
+          aria-hidden="true"
+          style={{ scaleX: scrollYProgress }}
+          className="h-[1.5px] w-full origin-left bg-[#161616] dark:bg-[#a5efd9]/80"
+        />
+      </header>
+
+      {/* ҮНДСЭН АГУУЛГА (Сонгосон хуудсаар солигдоно) */}
+      <main
+        className={`relative z-0 isolate flex-1 overflow-x-clip transition-[filter] duration-150 ${
+          isAnyModalOpen ? 'blur-[2px] pointer-events-none select-none' : ''
+        }`}
+      >
+        {!user && currentPage === 'home' && (
+          <HomePage
+            cameras={cameras}
+            pendingCount={pendingCount}
+            onlineCameraCount={onlineCameraCount}
+            totalAlertsCount={alerts.length}
+            isSignedIn={Boolean(user)}
+            onNavigate={setCurrentPage}
+            onSelectCameraAndOpen={(camId) => {
+              setSelectedCameraId(camId);
+              setCurrentPage('monitoring');
+            }}
+            onOpenPhoneDialog={openPhoneConnect}
+            onOpenRegisterModal={() => {
+              setActivePopupAlertId(null);
+              setOpenRegisterDialog(true);
+            }}
+            onOpenAuthModal={() => handleOpenAuth('login')}
+            onSimulateAndInspect={() => handleSimulateDetection('CAM-02', true)}
+          />
+        )}
+
+        {isMonitoringView && (
+          <MonitoringView
+            user={user}
+            cameras={cameras}
+            registeredCount={registeredCameras.length}
+            selectedCamera={selectedCamera}
+            orderedAlerts={alerts}
+            sortedByDateDesc={sortedByDateDesc}
+            videoClips={videoClips}
+            pendingCamIds={pendingCamIds}
+            pendingCount={pendingCount}
+            nowDisplay={nowDisplay}
+            phoneLiveStream={phoneLiveStream}
+            phoneLiveFrameUrl={phoneLiveFrameUrl}
+            onSelectCamera={setSelectedCameraId}
+            onSimulateDetection={(camId) => handleSimulateDetection(camId)}
+            onOpenCameraLarge={(camId) => {
+              setSelectedCameraId(camId);
+              setCurrentPage('monitoring');
+            }}
+            onOpenIncident={handleOpenIncident}
+            onOpenPhoneDialog={openPhoneConnect}
+            onOpenRegisterDialog={() => setOpenRegisterDialog(true)}
+            onOpenUploadDialog={() => setOpenUploadDialog(true)}
+            onOpenAuth={() => handleOpenAuth('login')}
+            onDeleteRegistered={(docId, camId, name) =>
+              setPendingDeleteCam({ kind: 'registered', docId, cameraId: camId, name })
+            }
+          />
+        )}
+
+        {currentPage === 'alerts' && (
+          <AlertManagementView
+            alerts={alerts}
+            cameras={cameras}
+            onOpenUpload={() => setOpenUploadDialog(true)}
+            onOpenIncident={handleOpenIncident}
+            onSaveReview={handleSaveReview}
+          />
+        )}
+
+        {currentPage === 'incident_details' && (
+          <IncidentDetailsView
+            activeAlert={activeAlert}
+            sortedAlerts={sortedByDateDesc}
+            videoClips={videoClips}
+            scrubSec={scrubSec}
+            isPlayingEvidence={isPlayingEvidence}
+            onSelectAlert={setSelectedAlertId}
+            onTogglePlay={() => setIsPlayingEvidence((p) => !p)}
+            onResetPlay={() => {
+              setIsPlayingEvidence(false);
+              setScrubSec(0);
+            }}
+            onScrubChange={setScrubSec}
+            onSaveReview={handleSaveReview}
+            onOpenIncident={handleOpenIncident}
+            onBackToAlerts={() => setCurrentPage('alerts')}
+            onBackToMonitoring={() => setCurrentPage('monitoring')}
+            onOpenUpload={() => setOpenUploadDialog(true)}
+          />
+        )}
+
+        {currentPage === 'reports' && (
+          <div className="mx-auto max-w-[1280px] px-5 sm:px-8 lg:px-12 py-8 space-y-5">
+            <div className="flex flex-wrap justify-between items-end gap-2 pb-4 border-b border-[#d7d3ca] dark:border-[#262523]">
+              <div>
+                <div className="text-xs font-semibold uppercase tracking-[0.14em] text-[#65635e] dark:text-[#8e8c87]">
+                  Статистик ба экспорт
+                </div>
+                <h1 className="mt-1.5 text-2xl sm:text-3xl font-medium tracking-[-0.04em] text-[#161616] dark:text-[#efece6]">
+                  Тайлан ба статистик
+                </h1>
+              </div>
+              <span className="text-xs text-[#65635e] dark:text-[#8e8c87]">
+                Огнооны хүрээгээр шүүсэн нэгдсэн статистик, график болон CSV экспорт
+              </span>
+            </div>
+            <ReportsView alerts={alerts} />
+          </div>
+        )}
+
+        {currentPage === 'settings' && (
+          <SettingsView
+            theme={theme}
+            dataMode={dataMode}
+            apiBaseUrl={apiBaseUrl}
+            cameras={cameras}
+            settingsFeedback={settingsFeedback}
+            onToggleTheme={toggleTheme}
+            onSelectMockMode={() => {
+              setDataMode('mock');
+              setSettingsFeedback({ ok: true, msg: 'Демо горим идэвхжлээ.' });
+            }}
+            onSelectApiMode={() => setDataMode('api')}
+            onApiBaseUrlChange={setApiBaseUrl}
+            onCheckHealth={handleCheckBackendHealth}
+            onResetDemo={() => {
+              setDemoCameras(structuredClone(INITIAL_CAMERAS));
+              setBaseAlerts(structuredClone(INITIAL_ALERTS));
+              setVideoClips(structuredClone(INITIAL_VIDEO_CLIPS));
+              setSelectedCameraId('CAM-01');
+              setSelectedAlertId('INC-2026-114');
+              setSeenPopupAlertIds([]);
+              setActivePopupAlertId(null);
+              setSettingsFeedback({ ok: true, msg: 'Демо өгөгдөл анхны байдалд сэргээгдлээ.' });
+            }}
+            onOpenRegister={() => setOpenRegisterDialog(true)}
+            onUpdateCameraLocation={(cam, loc) => {
+              if (cam.isRegistered && cam.docId) {
+                void updateCameraInDb(cam.docId, cam.camera_id, {
+                  location: loc,
+                  sourceType: cam.sourceType,
+                  streamUrl: cam.streamUrl,
+                  resolution: cam.resolution,
+                  fps: cam.fps,
+                  status: cam.status,
+                });
+              } else {
+                setDemoCameras((prev) =>
+                  prev.map((c) =>
+                    c.camera_id === cam.camera_id
+                      ? { ...c, location: loc, name: `${c.camera_id} — ${loc || c.location}` }
+                      : c
+                  )
+                );
+              }
+            }}
+            onUpdateCameraStatus={(cam, nextStatus) => {
+              if (cam.isRegistered && cam.docId) {
+                void updateCameraInDb(cam.docId, cam.camera_id, {
+                  location: cam.location,
+                  sourceType: cam.sourceType,
+                  streamUrl: cam.streamUrl,
+                  resolution: cam.resolution,
+                  fps: cam.fps,
+                  status: nextStatus,
+                });
+              } else {
+                setDemoCameras((prev) =>
+                  prev.map((c) =>
+                    c.camera_id === cam.camera_id
+                      ? {
+                          ...c,
+                          status: nextStatus,
+                          motion_status: nextStatus === 'Офлайн' ? 'Холболт тасарсан' : 'Хэвийн',
+                        }
+                      : c
+                  )
+                );
+              }
+            }}
+            onRequestDeleteCamera={(kind, cameraId, docId, name) =>
+              setPendingDeleteCam({ kind, cameraId, docId, name: name || cameraId })
+            }
+          />
+        )}
+      </main>
+
+      {/* ХӨЛ ХЭСЭГ (FOOTER) */}
+      <footer
+        className={`border-t border-[#d7d3ca] dark:border-[#262523] bg-[#efece6] dark:bg-[#040503] pt-12 pb-12 transition-[filter,background-color] duration-200 ${
+          isAnyModalOpen ? 'blur-[2px] pointer-events-none select-none' : ''
+        }`}
+      >
+        <div className="mx-auto max-w-[1280px] px-5 sm:px-8 lg:px-12">
+          <div className="grid grid-cols-1 gap-8 md:grid-cols-12">
+            <div className="md:col-span-6 space-y-2.5">
+              <div className="text-base font-bold tracking-[0.14em] uppercase text-[#161616] dark:text-[#efece6]">
+                SENTINEL AI
+              </div>
+              <p className="max-w-[38ch] text-xs leading-relaxed text-[#65635e] dark:text-[#8e8c87]">
+                PoseLift өгөгдөлд суурилсан хүний хөдөлгөөний хэв маягийн ухаалаг хяналтын систем.
+              </p>
+            </div>
+
+            <div className="md:col-span-3 space-y-2 text-xs">
+              <p className="font-semibold text-[#161616] dark:text-[#efece6]">Систем</p>
+              <div className="flex flex-col gap-1.5 text-[#65635e] dark:text-[#8e8c87]">
+                <button
+                  type="button"
+                  onClick={() => setCurrentPage('monitoring')}
+                  className="text-left hover:text-[#161616] dark:hover:text-[#efece6] cursor-pointer"
+                >
+                  Камерын хяналт
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCurrentPage('alerts')}
+                  className="text-left hover:text-[#161616] dark:hover:text-[#efece6] cursor-pointer"
+                >
+                  Анхааруулга
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCurrentPage('incident_details')}
+                  className="text-left hover:text-[#161616] dark:hover:text-[#efece6] cursor-pointer"
+                >
+                  Үйл явдлын түүх
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCurrentPage('reports')}
+                  className="text-left hover:text-[#161616] dark:hover:text-[#efece6] cursor-pointer"
+                >
+                  Тайлан
+                </button>
+              </div>
+            </div>
+
+            <div className="md:col-span-3 space-y-2 text-xs">
+              <p className="font-semibold text-[#161616] dark:text-[#efece6]">Платформ</p>
+              <div className="flex flex-col gap-1.5 text-[#65635e] dark:text-[#8e8c87]">
+                {!user && (
+                  <button
+                    type="button"
+                    onClick={() => setCurrentPage('home')}
+                    className="text-left hover:text-[#161616] dark:hover:text-[#efece6] cursor-pointer"
+                  >
+                    Нүүр хуудас
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setOpenUploadDialog(true)}
+                  className="text-left hover:text-[#161616] dark:hover:text-[#efece6] cursor-pointer"
+                >
+                  Бичлэг шалгах (ML)
+                </button>
+                {user && (
+                  <button
+                    type="button"
+                    onClick={() => setOpenRegisterDialog(true)}
+                    className="text-left hover:text-[#161616] dark:hover:text-[#efece6] cursor-pointer"
+                  >
+                    Камер бүртгэх
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={openPhoneConnect}
+                  className="text-left hover:text-[#161616] dark:hover:text-[#efece6] cursor-pointer"
+                >
+                  Утасны камер холбох
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCurrentPage('settings')}
+                  className="text-left hover:text-[#161616] dark:hover:text-[#efece6] cursor-pointer"
+                >
+                  Тохиргоо
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-10 pt-5 border-t border-[#d7d3ca] dark:border-[#262523] flex flex-wrap items-center justify-between gap-3 text-[11px] text-[#65635e] dark:text-[#8e8c87]">
+            <span>© 2026 SENTINEL AI</span>
+            <p>{ALERT_DISCLAIMER}</p>
+          </div>
+        </div>
+      </footer>
+
+      {/* ДЭЛГЭЦИЙН ЦОНХНУУД (MODALS) */}
+      <AuthModal
+        open={openAuthDialog}
+        initialMode={authModalMode}
+        googleLoading={authLoading}
+        onClose={() => setOpenAuthDialog(false)}
+        onGoogleSignIn={handleGoogleSignIn}
+        onContinueDemo={() => {
+          if (currentPage === 'home') setCurrentPage('monitoring');
+        }}
+      />
+
+      <CameraRegisterModal
+        open={openRegisterDialog}
+        user={user}
+        suggestedCameraId={suggestedCameraId}
+        onClose={() => setOpenRegisterDialog(false)}
+        onOpenAuth={() => {
+          setOpenRegisterDialog(false);
+          handleOpenAuth('login');
+        }}
+        onRegisterCamera={handleRegisterCamera}
+      />
+
+      <VideoUploadModal
+        open={openUploadDialog}
+        cameras={cameras}
+        existingAlertsCount={alerts.length}
+        onClose={() => setOpenUploadDialog(false)}
+        onAnalysisComplete={handleVideoAnalysisComplete}
+      />
+
+      <AlertPopupModal
+        open={isAlertPopupOpen}
+        alert={popupAlert}
+        videoClip={popupAlert ? videoClips[popupAlert.video_clip_id] : undefined}
+        scrubSec={popupScrubSec}
+        playing={popupPlayClip}
+        onTogglePlay={() => setPopupPlayClip((p) => !p)}
+        onReset={() => {
+          setPopupPlayClip(false);
+          setPopupScrubSec(0);
+        }}
+        onScrubChange={setPopupScrubSec}
+        onInspect={handleOpenIncident}
+        onClose={() => {
+          setActivePopupAlertId(null);
+          setPopupPlayClip(false);
+        }}
+      />
+
+      <PhoneConnectModal
+        open={openPhoneDialog}
+        phoneLiveConnected={phoneLiveConnected}
+        phoneDeviceName={phoneDeviceName}
+        phonePairingCode={phonePairingCode}
+        phoneQrUrl={phoneQrUrl}
+        phonePublicOrigin={phonePublicOrigin}
+        phoneLiveStream={phoneLiveStream}
+        phoneLiveFrameUrl={phoneLiveFrameUrl}
+        phonePairingNote={phonePairingNote}
+        onPublicOriginChange={setPhonePublicOrigin}
+        onGenerateCode={() => void generatePairingCode()}
+        onCheckStatus={() => void checkPairingStatus()}
+        onOpenMonitoring={() => {
+          setSelectedCameraId('CAM-MOBILE');
+          setOpenPhoneDialog(false);
+          setCurrentPage('monitoring');
+        }}
+        onClose={() => setOpenPhoneDialog(false)}
+      />
+
+      <DeleteCameraModal
+        cameraName={pendingDeleteCam?.name ?? null}
+        deleting={deletingCam}
+        onCancel={() => setPendingDeleteCam(null)}
+        onConfirm={confirmDeleteCamera}
+      />
+    </div>
+  );
+}

@@ -1,0 +1,8 @@
+{
+  "name": "Remix Sentinel AI",
+  "description": "Хүний хөдөлгөөний хэв маягт суурилсан ухаалаг хяналтын систем (Streamlit Prototype)",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
