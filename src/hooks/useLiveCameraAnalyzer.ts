@@ -12,16 +12,21 @@ interface UseLiveCameraAnalyzerOptions {
   phoneLiveStream: MediaStream | null;
   phoneLiveFrameUrl: string | null;
   onAnomalyDetected: (alert: AlertItem, clip: VideoClipItem) => void;
+  onAppendClipFrame?: (clipId: string, frameUrl: string) => void;
 }
 
 const ANALYSIS_WIDTH = 64;
 const ANALYSIS_HEIGHT = 36;
 const SAMPLE_INTERVAL_MS = 320;
 const ALERT_COOLDOWN_MS = 15000;
+const PRE_WINDOW_MS = 5200;
+const POST_WINDOW_MS = 5000;
 
 /**
- * Утасны шууд камерын кадр бүрийг бодит хугацаанд шинжилж,
- * огцом гар/дээд биеийн хөдөлгөөн илэрвэл автоматаар анхааруулга үүсгэх hook.
+ * Утасны шууд камерын кадр бүрийг бодит хугацаанд шинжилж:
+ *  - Сүүлийн 5 секундийн кадрыг санах ойд буферлэнэ (-5с)
+ *  - Сэжигтэй огцом хөдөлгөөн илэрвэл автоматаар анхааруулга үүсгэнэ
+ *  - Илрүүлэлтийн дараах +5 секундийн кадрыг клип рүү үргэлжлүүлэн нэмнэ (+5с)
  */
 export function useLiveCameraAnalyzer({
   phoneLiveConnected,
@@ -29,6 +34,7 @@ export function useLiveCameraAnalyzer({
   phoneLiveStream,
   phoneLiveFrameUrl,
   onAnomalyDetected,
+  onAppendClipFrame,
 }: UseLiveCameraAnalyzerOptions) {
   const [aiEnabled, setAiEnabled] = useState<boolean>(true);
   const [threshold, setThreshold] = useState<number>(0.72);
@@ -40,12 +46,14 @@ export function useLiveCameraAnalyzer({
   const deviceNameRef = useRef<string>(phoneDeviceName);
   const thresholdRef = useRef<number>(threshold);
   const onAnomalyRef = useRef(onAnomalyDetected);
+  const onAppendFrameRef = useRef(onAppendClipFrame);
 
   latestFrameUrlRef.current = phoneLiveFrameUrl;
   latestStreamRef.current = phoneLiveStream;
   deviceNameRef.current = phoneDeviceName;
   thresholdRef.current = threshold;
   onAnomalyRef.current = onAnomalyDetected;
+  onAppendFrameRef.current = onAppendClipFrame;
 
   useEffect(() => {
     if (!phoneLiveConnected || !aiEnabled) {
@@ -79,6 +87,9 @@ export function useLiveCameraAnalyzer({
     let highStreak = 0;
     let alertSeq = 1;
     const scoreWindow: number[] = [];
+    const preFramesBuffer: { ts: number; url: string }[] = [];
+    let postCaptureClipId: string | null = null;
+    let postCaptureUntil = 0;
     let cancelled = false;
 
     const processCurrentCanvas = (snapshotSource: CanvasImageSource, fallbackDataUrl?: string) => {
@@ -91,12 +102,31 @@ export function useLiveCameraAnalyzer({
         gray[g] = Math.round(rgba[p] * 0.299 + rgba[p + 1] * 0.587 + rgba[p + 2] * 0.114);
       }
 
+      // Тоглуулагчид зориулсан авсаархан JPEG кадр бэлтгэх (-5с/+5с буферт)
+      let currentFrameUrl = fallbackDataUrl || '';
+      if (!currentFrameUrl && snapCtx) {
+        snapCtx.drawImage(snapshotSource, 0, 0, snapCanvas.width, snapCanvas.height);
+        currentFrameUrl = snapCanvas.toDataURL('image/jpeg', 0.65);
+      }
+
+      const now = Date.now();
+      if (currentFrameUrl) {
+        preFramesBuffer.push({ ts: now, url: currentFrameUrl });
+        while (preFramesBuffer.length > 0 && now - preFramesBuffer[0].ts > PRE_WINDOW_MS) {
+          preFramesBuffer.shift();
+        }
+        if (postCaptureClipId && now <= postCaptureUntil) {
+          onAppendFrameRef.current?.(postCaptureClipId, currentFrameUrl);
+        } else if (postCaptureClipId && now > postCaptureUntil) {
+          postCaptureClipId = null;
+        }
+      }
+
       if (!prevGray) {
         prevGray = gray;
         return;
       }
 
-      // 4x3 бүсийн хөдөлгөөний эрчим болон дээд бүсийн (гар/цээж) харьцааг бодох
       let totalDiff = 0;
       let upperDiff = 0;
       let lowerDiff = 0;
@@ -130,7 +160,6 @@ export function useLiveCameraAnalyzer({
       const meanDiff = totalDiff / gray.length;
       const upperRatio = upperDiff / Math.max(1, upperDiff + lowerDiff);
 
-      // Хөдөлгөөний эрчим ба бүсийн төвлөрлөөс 0.05..0.98 оноо бодох
       const rawScore = Math.max(
         0.05,
         Math.min(
@@ -159,7 +188,6 @@ export function useLiveCameraAnalyzer({
         highStreak = 0;
       }
 
-      const now = Date.now();
       const cooldownOk = now - lastAlertAt >= ALERT_COOLDOWN_MS;
       const shouldTrigger =
         cooldownOk && (highStreak >= 2 || rawScore >= Math.min(0.95, activeThreshold + 0.1));
@@ -168,16 +196,14 @@ export function useLiveCameraAnalyzer({
         lastAlertAt = now;
         highStreak = 0;
 
-        let snapshotUrl = fallbackDataUrl || '';
-        if (!snapshotUrl && snapCtx) {
-          snapCtx.drawImage(snapshotSource, 0, 0, snapCanvas.width, snapCanvas.height);
-          snapshotUrl = snapCanvas.toDataURL('image/jpeg', 0.78);
-        }
-
+        const capturedPreFrames = preFramesBuffer.map((item) => item.url);
         const ts = formatNowTimestamp();
         const alertId = `INC-LIVE-${ts.slice(11).replace(/:/g, '')}-${alertSeq}`;
-        const clipId = `CLIP-LIVE-${Date.now()}`;
+        const clipId = `CLIP-LIVE-${now}`;
         alertSeq += 1;
+
+        postCaptureClipId = clipId;
+        postCaptureUntil = now + POST_WINDOW_MS;
 
         const lrScore = Number(Math.max(0.45, roundedScore - 0.05).toFixed(2));
         const rfScore = Number(Math.min(0.98, roundedScore + 0.04).toFixed(2));
@@ -206,14 +232,21 @@ export function useLiveCameraAnalyzer({
             sequence_duration_sec: 2.5,
             body_orientation_changes: `Бүсийн дээд хэсгийн идэвхжил ${Math.round(upperRatio * 100)}%`,
             hand_position_changes: `Оргил хөдөлгөөний эрчим ${maxCellDiff.toFixed(1)}`,
-            movement_sequence: 'Хэвийн → Огцом хөдөлгөөн → Шууд дохиолол',
-            movement_duration: '2.5 секунд (Шууд урсгал)',
+            movement_sequence: 'Өмнөх -5с → Илрүүлэлтийн мөч → Дараах +5с',
+            movement_duration: '10.0 секунд (Шууд камер клип)',
           },
-          genai_explanation: `${camLoc} шууд урсгалаас богино хугацаанд огцом хөдөлгөөн илэрлээ (дундаж зөрүү: ${meanDiff.toFixed(1)}, бүсийн оргил: ${maxCellDiff.toFixed(1)}, AI оноо: ${Math.round(roundedScore * 100)}%). Ажилтан шууд агшныг шалгана уу.`,
+          genai_explanation: `${camLoc} шууд урсгалаас богино хугацаанд огцом хөдөлгөөн илэрлээ (дундаж зөрүү: ${meanDiff.toFixed(1)}, бүсийн оргил: ${maxCellDiff.toFixed(1)}, AI оноо: ${Math.round(roundedScore * 100)}%). -5с / +5с клипээр шалгана уу.`,
           employee_notes: '',
           reviewed_at: '',
           review_history: [],
         };
+
+        const initialFrames =
+          capturedPreFrames.length > 0
+            ? capturedPreFrames
+            : currentFrameUrl
+              ? [currentFrameUrl]
+              : [];
 
         const newClip: VideoClipItem = {
           clip_id: clipId,
@@ -221,12 +254,14 @@ export function useLiveCameraAnalyzer({
           camera_location: camLoc,
           source_type: 'cctv_clip',
           video_url: '',
-          snapshot_url: snapshotUrl,
-          pre_seconds: 2.0,
-          post_seconds: 2.0,
-          event_offset_sec: 2.0,
-          duration_seconds: 4.0,
-          clip_window: `${ts.slice(11)} · Шууд агшин`,
+          snapshot_url: currentFrameUrl,
+          live_frames: initialFrames,
+          event_frame_index: Math.max(0, initialFrames.length - 1),
+          pre_seconds: 5.0,
+          post_seconds: 5.0,
+          event_offset_sec: 5.0,
+          duration_seconds: 10.0,
+          clip_window: `${ts.slice(11)} (-5с / +5с)`,
           event_timestamp: ts,
         };
 

@@ -40,6 +40,7 @@ export function usePhoneCameraViewer({
 
   // Шинэ 6 оронтой холболтын код үүсгэж серверт өрөө нээх
   const generatePairingCode = async () => {
+    const previousCode = phonePairingCode;
     const nextCode = String(Math.floor(100000 + Math.random() * 900000));
     setPhonePairingCode(nextCode);
     setPhoneLiveConnected(false);
@@ -53,6 +54,7 @@ export function usePhoneCameraViewer({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           code: nextCode,
+          previousCode,
           cameraId: 'CAM-MOBILE',
           label: phoneCamLabel.trim() || 'Утасны камер',
         }),
@@ -84,10 +86,10 @@ export function usePhoneCameraViewer({
     }
   };
 
-  // Холбох цонх нээлттэй эсвэл утас шууд дамжуулж байх үед WebSocket + WebRTC ажиллуулна
+  // Веб хяналтын самбар нээлттэй байх хугацаанд 6 оронтой кодын өрөөг серверт идэвхтэй байлгана
   useEffect(() => {
-    if (!openPhoneDialog && !phoneLiveConnected) return;
     if (typeof window === 'undefined') return;
+    void openPhoneDialog;
 
     const ws = new WebSocket(getSignalWsUrl());
     viewerWsRef.current = ws;
@@ -218,7 +220,7 @@ export function usePhoneCameraViewer({
         viewerPcRef.current = null;
       }
     };
-  }, [openPhoneDialog, phonePairingCode, phoneLiveConnected, phoneCamLabel]);
+  }, [phonePairingCode, phoneCamLabel]);
 
   return {
     phoneCamLabel,

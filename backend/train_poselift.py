@@ -40,7 +40,7 @@ from typing import Any, Dict, List, Tuple
 
 import numpy as np
 from sklearn.linear_model import LogisticRegression
-from sklearn.ensemble import RandomForestClassifier
+from sklearn.ensemble import IsolationForest, RandomForestClassifier
 from sklearn.metrics import accuracy_score, f1_score, roc_auc_score
 from sklearn.model_selection import train_test_split
 from sklearn.pipeline import Pipeline
@@ -346,21 +346,28 @@ def create_demo_poselift_dataset(num_samples: int = 800, seed: int = 42) -> Tupl
 # =============================================================================
 def extract_tabular_features(X: np.ndarray) -> np.ndarray:
     """
-    `(N, 2, 24, 18)` хэмжээст дарааллаас хүн бүрийн 6 энгийн, ойлгомжтой
-    хөдөлгөөний шинж чанар тооцоолно:
+    `(N, 2, 24, 18)` хэмжээст дарааллаас 9 ойлгомжтой хөдөлгөөний шинж чанар тооцоолно
+    (research/STG-NF/run_iforest_poselift.py-ийн 90%-ийн хурд болон хурдатгалын хамт):
       0. Нийт үе мөчний дундаж хурд
       1. Хурдны хэлбэлзэл (std)
-      2. Баруун ба зүүн бугуйн оргил хурд
-      3. Мөрний өргөн/эргэлтийн өөрчлөлт
-      4. Бугуй болон хүзүүний өндрийн зөрүү
-      5. Их биеийн бөхийлтийн өөрчлөлт
+      2. Хурдны 90-р персентиль (speed_p90)
+      3. Хурдатгалын дундаж (acc_mean)
+      4. Хурдатгалын хэлбэлзэл (acc_std)
+      5. Баруун ба зүүн бугуйн оргил хурд
+      6. Мөрний өргөн/эргэлтийн өөрчлөлт
+      7. Бугуй болон хүзүүний өндрийн зөрүү
+      8. Их биеийн бөхийлтийн өөрчлөлт
     """
     # X -> (N, T=24, J=18, C=2)
     seq = np.transpose(X, (0, 2, 3, 1))
     vel = np.linalg.norm(np.diff(seq, axis=1), axis=-1)  # (N, 23, 18)
+    acc = np.diff(vel, axis=1)  # (N, 22, 18)
 
     mean_speed = vel.mean(axis=(1, 2))
     std_speed = vel.std(axis=(1, 2))
+    speed_p90 = np.percentile(vel, 90, axis=(1, 2))
+    acc_mean = acc.mean(axis=(1, 2))
+    acc_std = acc.std(axis=(1, 2))
     wrist_peak = np.maximum(vel[:, :, IDX_R_WRIST].max(axis=1), vel[:, :, IDX_L_WRIST].max(axis=1))
 
     shoulder_span = np.linalg.norm(seq[:, :, IDX_R_SHOULDER, :] - seq[:, :, IDX_L_SHOULDER, :], axis=-1)
@@ -373,9 +380,24 @@ def extract_tabular_features(X: np.ndarray) -> np.ndarray:
     hip_y = 0.5 * (seq[:, :, IDX_R_HIP, 1] + seq[:, :, IDX_L_HIP, 1])
     torso_lean_std = np.abs(neck_y - hip_y).std(axis=1)
 
-    return np.stack(
-        [mean_speed, std_speed, wrist_peak, shoulder_change, hand_raise, torso_lean_std],
-        axis=1,
+    return np.nan_to_num(
+        np.stack(
+            [
+                mean_speed,
+                std_speed,
+                speed_p90,
+                acc_mean,
+                acc_std,
+                wrist_peak,
+                shoulder_change,
+                hand_raise,
+                torso_lean_std,
+            ],
+            axis=1,
+        ),
+        nan=0.0,
+        posinf=0.0,
+        neginf=0.0,
     ).astype(np.float32)
 
 
@@ -462,6 +484,31 @@ def train_and_export(X: np.ndarray, y: np.ndarray, out_dir: Path, epochs: int) -
     rf.fit(F_train, y_train)
     evaluate_binary("Random Forest", y_test, rf.predict_proba(F_test)[:, 1])
     export_sklearn_to_onnx(rf, F_train.shape[1], out_dir / "poselift_rf.onnx")
+
+    # 2.5) Isolation Forest (research/STG-NF/run_iforest_poselift.py-тай ижил хэвийн өгөгдөл дээр сургана)
+    normal_mask = y_train == 0
+    if int(normal_mask.sum()) >= 20:
+        iforest = IsolationForest(n_estimators=200, contamination="auto", random_state=42, n_jobs=-1)
+        iforest.fit(F_train[normal_mask])
+        if_scores = -iforest.decision_function(F_test)
+        if_auc = roc_auc_score(y_test, if_scores) if len(np.unique(y_test)) > 1 else 0.0
+        if_preds = (iforest.predict(F_test) == -1).astype(int)
+        if_f1 = f1_score(y_test, if_preds, zero_division=0)
+        print(f"  [Isolation Forest (research)] F1: {if_f1:.3f} | ROC-AUC: {if_auc:.3f}")
+        try:
+            from skl2onnx import convert_sklearn
+            from skl2onnx.common.data_types import FloatTensorType
+
+            if_onnx = convert_sklearn(
+                iforest,
+                initial_types=[("motion_features", FloatTensorType([None, F_train.shape[1]]))],
+                target_opset={"": 15, "ai.onnx.ml": 3},
+            )
+            if_path = out_dir / "poselift_iforest.onnx"
+            if_path.write_bytes(if_onnx.SerializeToString())
+            print(f"  -> Хадгалагдлаа: {if_path}")
+        except Exception as exc:
+            print(f"  [Анхаар] Isolation Forest ONNX экспорт алгасагдлаа: {exc}")
 
     # 3) PoseLift Keypoint Ангилагч (PyTorch CNN -> ONNX)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")

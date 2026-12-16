@@ -255,11 +255,13 @@ export const IncidentDetailsView: React.FC<IncidentDetailsViewProps> = ({
           {sortedAlerts.slice(0, 6).map((hist) => {
             const clip = videoClips[hist.video_clip_id];
             const clipBadge =
-              clip?.source_type === 'cctv_clip'
-                ? 'CCTV бичлэг'
-                : clip?.source_type === 'demo_clip'
-                  ? 'Demo бичлэг'
-                  : 'Бичлэггүй';
+              clip?.live_frames?.length
+                ? 'Утасны бичлэг'
+                : clip?.source_type === 'cctv_clip'
+                  ? 'CCTV бичлэг'
+                  : clip?.source_type === 'demo_clip'
+                    ? 'Demo бичлэг'
+                    : 'Бичлэггүй';
             const camName = hist.camera_name || `${hist.camera_id} — ${hist.camera_location}`;
             return (
               <div

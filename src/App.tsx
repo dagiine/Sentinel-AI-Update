@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart3,
   Bell,
@@ -109,7 +109,21 @@ function SentinelDashboardApp() {
   );
 
   // 4. Хуудас ба сонгосон камер / үйл явдал
-  const [currentPage, setCurrentPage] = useState<PageKey>('home');
+  const [currentPage, setCurrentPage] = useState<PageKey>(() => {
+    if (typeof window === 'undefined') return 'home';
+    const pageParam = new URLSearchParams(window.location.search).get('page');
+    if (
+      pageParam === 'home' ||
+      pageParam === 'monitoring' ||
+      pageParam === 'alerts' ||
+      pageParam === 'reports' ||
+      pageParam === 'settings'
+    ) {
+      return pageParam;
+    }
+    return 'home';
+  });
+  const wasSignedInRef = useRef<boolean>(false);
   const [selectedCameraId, setSelectedCameraId] = useState<string>('CAM-01');
   const [selectedAlertId, setSelectedAlertId] = useState<string>('INC-2026-114');
 
@@ -195,6 +209,8 @@ function SentinelDashboardApp() {
 
       setVideoClips((prev) => ({ ...prev, [newClip.clip_id]: newClip }));
       setSelectedAlertId(newAlert.alert_id);
+      setPopupPlayClip(false);
+      setPopupScrubSec(newClip.event_offset_sec);
       setSeenPopupAlertIds((prev) =>
         prev.includes(newAlert.alert_id) ? prev : [...prev, newAlert.alert_id]
       );
@@ -208,6 +224,20 @@ function SentinelDashboardApp() {
         ...prev.slice(0, 14),
       ]);
       setActivePopupAlertId(newAlert.alert_id);
+    },
+    onAppendClipFrame: (clipId, frameUrl) => {
+      setVideoClips((prev) => {
+        const existing = prev[clipId];
+        if (!existing) return prev;
+        const nextFrames = [...(existing.live_frames || []), frameUrl].slice(0, 48);
+        return {
+          ...prev,
+          [clipId]: {
+            ...existing,
+            live_frames: nextFrames,
+          },
+        };
+      });
     },
   });
 
@@ -364,13 +394,17 @@ function SentinelDashboardApp() {
       setUser(nextUser);
       setAuthReady(true);
       if (nextUser) {
+        wasSignedInRef.current = true;
         setCurrentPage((prev) => (prev === 'home' ? 'monitoring' : prev));
         void syncUserProfile(nextUser).catch((err) => console.error('Profile sync error:', err));
       } else {
         setRegisteredCameras([]);
         setSavedReviews([]);
         setUserSessionAlerts([]);
-        setCurrentPage('home');
+        if (wasSignedInRef.current) {
+          wasSignedInRef.current = false;
+          setCurrentPage('home');
+        }
       }
     });
   }, []);
@@ -682,16 +716,24 @@ function SentinelDashboardApp() {
     );
 
     if (openIncidentDirectly) {
+      setScrubSec(newClip.event_offset_sec);
+      setIsPlayingEvidence(false);
       setActivePopupAlertId(null);
       setCurrentPage('incident_details');
     } else {
+      setPopupPlayClip(false);
+      setPopupScrubSec(newClip.event_offset_sec);
       setActivePopupAlertId(newAlert.alert_id);
     }
   };
 
   const handleOpenIncident = (alertId: string, camId?: string) => {
+    const targetAlert = alerts.find((a) => a.alert_id === alertId);
+    const targetClip = targetAlert ? videoClips[targetAlert.video_clip_id] : undefined;
     setSelectedAlertId(alertId);
     if (camId) setSelectedCameraId(camId);
+    setScrubSec(targetClip ? targetClip.event_offset_sec : 5.0);
+    setIsPlayingEvidence(false);
     setActivePopupAlertId(null);
     setPopupPlayClip(false);
     setCurrentPage('incident_details');

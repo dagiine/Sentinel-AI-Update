@@ -85,8 +85,15 @@ async function startServer() {
   // 1. 6 оронтой холболтын өрөө үүсгэх REST API (Компьютер эсвэл QR нээх үед дуудна)
   app.post('/api/pairing/create', (req, res) => {
     const body = req.body || {};
+    const prevCode = sanitizeCode(body.previousCode);
     const requested = sanitizeCode(body.code);
     const code = requested || String(Math.floor(100000 + Math.random() * 900000));
+    if (prevCode && prevCode !== code && rooms.has(prevCode)) {
+      const prevRoom = rooms.get(prevCode)!;
+      if (!prevRoom.phoneConnected && prevRoom.viewers.size === 0) {
+        rooms.delete(prevCode);
+      }
+    }
     const room = getOrCreateRoom(code, body.cameraId, body.label);
     room.createdAt = Date.now();
     if (body.cameraId) room.cameraId = String(body.cameraId).slice(0, 24);
@@ -102,20 +109,21 @@ async function startServer() {
     });
   });
 
-  // 2. Утас холбогдсон эсэхийг шалгах REST API
+  // 2. Утас холбогдсон эсэх болон веб дээр идэвхтэй код байгаа эсэхийг шалгах REST API
   app.get('/api/pairing/status', (req, res) => {
     const code = sanitizeCode(req.query.code);
     if (!code) {
-      res.status(400).json({ exists: false, error: '6 оронтой код буруу байна.' });
+      res.status(400).json({ exists: false, hasViewer: false, error: '6 оронтой код буруу байна.' });
       return;
     }
     const room = rooms.get(code);
     if (!room) {
-      res.json({ exists: false, phoneConnected: false });
+      res.json({ exists: false, hasViewer: false, phoneConnected: false });
       return;
     }
     res.json({
       exists: true,
+      hasViewer: room.viewers.size > 0,
       code: room.code,
       cameraId: room.cameraId,
       label: room.label,
@@ -150,8 +158,12 @@ async function startServer() {
           safeSend(ws, { type: 'error', message: '6 оронтой код шаардлагатай.' });
           return;
         }
-        if (joinedCode && rooms.has(joinedCode) && role === 'viewer') {
-          rooms.get(joinedCode)?.viewers.delete(ws);
+        if (joinedCode && joinedCode !== code && rooms.has(joinedCode) && role === 'viewer') {
+          const prevRoom = rooms.get(joinedCode)!;
+          prevRoom.viewers.delete(ws);
+          if (prevRoom.viewers.size === 0 && !prevRoom.phoneConnected) {
+            rooms.delete(joinedCode);
+          }
         }
         const room = getOrCreateRoom(
           code,
@@ -185,10 +197,19 @@ async function startServer() {
 
       if (type === 'phone:join') {
         if (!code) {
-          safeSend(ws, { type: 'error', message: '6 оронтой код буруу байна.' });
+          safeSend(ws, { type: 'phone:rejected', message: '6 оронтой код буруу байна.' });
           return;
         }
-        const room = getOrCreateRoom(code);
+        const room = rooms.get(code);
+        if (!room || room.viewers.size === 0) {
+          safeSend(ws, {
+            type: 'phone:rejected',
+            code,
+            message:
+              'Энэ 6 оронтой код компьютерийн дэлгэц дээрх идэвхтэй кодтой таарахгүй байна. Кодоо шалгаад дахин оролдоно уу.',
+          });
+          return;
+        }
         if (room.broadcaster && room.broadcaster !== ws) {
           safeSend(room.broadcaster, { type: 'phone:replaced', code });
         }
@@ -260,6 +281,9 @@ async function startServer() {
         }
       } else if (role === 'viewer') {
         room.viewers.delete(ws);
+        if (room.viewers.size === 0 && !room.phoneConnected) {
+          rooms.delete(joinedCode);
+        }
       }
     });
   });
