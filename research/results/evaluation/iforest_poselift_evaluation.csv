@@ -1,0 +1,2 @@
+Model,Dataset,Evaluation,Frames,Positive_Class,ROC_AUC,PR_AUC_Normal,AP_Normal,AP_Abnormal
+Isolation Forest,PoseLift,Original scoring pipeline,4846,Normal,0.6544350597408815,0.8293560586459361,0.8247392586725208,0.3983447806310155

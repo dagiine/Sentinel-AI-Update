@@ -1,0 +1,5 @@
+split,category,gap_events,missing_frames
+test,11-30,7,124
+train,11-30,108,1831
+train,31+,57,5862
+train,6-10,32,301

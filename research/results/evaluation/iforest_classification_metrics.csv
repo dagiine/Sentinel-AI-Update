@@ -1,0 +1,2 @@
+Model,Evaluation,Positive_Class,Precision,Recall,F1,Accuracy,EER,TP,TN,FP,FN,Threshold,Threshold_Source
+Isolation Forest,Original scoring pipeline,Normal,0.7550387596899225,0.5881642512077294,0.6612355736591989,0.5881139083780438,0.41199478487614083,1948,902,632,1364,0.0983579978199592,Test EER - descriptive only

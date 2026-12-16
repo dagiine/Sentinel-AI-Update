@@ -1,0 +1,3 @@
+split,sorting_mismatch,has_frame_gaps,missing_internal_frames,zero_x_std,zero_y_std,nonfinite_xy,shorter_than_24,total_tracks
+test,60,6,124,0,0,0,17,78
+train,142,125,7994,0,0,0,182,566

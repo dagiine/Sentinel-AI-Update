@@ -1,0 +1,13 @@
+﻿Metric,Value
+CSV_Files,47
+Total_Frames,4846
+Normal_Frames,3312
+Abnormal_Frames,1534
+NaN_Values,0
+Nonfinite_Scores,0
+Mean_Score,-2.077939
+Min_Score,-4.213048
+Max_Score,1.0
+Constant_Score_Clips,3
+Affected_Frames,50
+Validation_Status,PASS
