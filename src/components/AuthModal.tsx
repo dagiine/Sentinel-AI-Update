@@ -1,14 +1,18 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertCircle, CheckCircle2, LogIn, Play, ShieldCheck, UserPlus, X } from 'lucide-react';
-import { registerWithCredentials, signInWithCredentials } from '../lib/firebase';
+import {
+  AuthActionResult,
+  registerWithCredentials,
+  signInWithCredentials,
+} from '../lib/firebase';
 
 interface AuthModalProps {
   open: boolean;
   initialMode?: 'login' | 'register';
   googleLoading: boolean;
   onClose: () => void;
-  onGoogleSignIn: () => Promise<void>;
+  onGoogleSignIn: () => Promise<AuthActionResult>;
   onContinueDemo: () => void;
 }
 
@@ -205,8 +209,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           type="button"
           disabled={googleLoading}
           onClick={async () => {
-            await onGoogleSignIn();
-            onClose();
+            setFeedback(null);
+            const res = await onGoogleSignIn();
+            if (res.ok) {
+              onClose();
+            } else {
+              setFeedback(res);
+            }
           }}
           className="capital-glow-btn w-full cursor-pointer"
         >

@@ -99,6 +99,45 @@ void testConnection();
 export const signInWithGoogle = () => signInWithPopup(auth, googleProvider);
 export const logOut = () => signOut(auth);
 
+export async function signInWithGoogleWithResult(): Promise<AuthActionResult> {
+  try {
+    await signInWithPopup(auth, googleProvider);
+    return { ok: true, msg: 'Google бүртгэлээр амжилттай нэвтэрлээ.' };
+  } catch (err) {
+    const code =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? String((err as { code?: unknown }).code)
+        : '';
+    const host = typeof window !== 'undefined' ? window.location.hostname : '';
+    if (code === 'auth/unauthorized-domain') {
+      return {
+        ok: false,
+        msg: `Энэ домэйн (${host}) Firebase Auth дээр зөвшөөрөгдөөгүй байна. Firebase Console → Authentication → Settings → Authorized domains хэсэгт «${host}» хаягийг нэмнэ үү.`,
+      };
+    }
+    if (code === 'auth/popup-blocked') {
+      return {
+        ok: false,
+        msg: 'Хөтөч Google нэвтрэх цонхыг (Pop-up) хаасан байна. Хаягийн мөр дээрх Pop-up зөвшөөрөхийг дарж дахин оролдох эсвэл дээрх нэвтрэх нэр/имэйлээр орно уу.',
+      };
+    }
+    if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+      return {
+        ok: false,
+        msg: 'Google нэвтрэх цонх хаагдлаа. Дахин оролдоно уу.',
+      };
+    }
+    if (code === 'auth/operation-not-allowed') {
+      return {
+        ok: false,
+        needsProviderEnable: true,
+        msg: 'Firebase Console → Authentication → Sign-in method хэсэгт Google нэвтрэлтийг идэвхжүүлнэ үү.',
+      };
+    }
+    return { ok: false, msg: 'Google-ээр нэвтрэх үед алдаа гарлаа. Дахин оролдоно уу.' };
+  }
+}
+
 function toAuthEmail(identifier: string): { email: string; isSynthetic: boolean } {
   const trimmed = identifier.trim().toLowerCase();
   if (trimmed.includes('@')) {

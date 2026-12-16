@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { getSignalHttpUrl, getSignalWsUrl } from '../lib/signalUrl';
 
 interface UsePhoneCameraViewerOptions {
   openPhoneDialog: boolean;
@@ -31,10 +32,10 @@ export function usePhoneCameraViewer({
   const onPhoneConnectedRef = useRef(onPhoneConnected);
   onPhoneConnectedRef.current = onPhoneConnected;
 
-  // Утас QR уншуулахад нээгдэх хаяг (жишээ нь: https://domain.com/mobile?code=482915)
+  // Утас QR уншуулахад нээгдэх хаяг (/?mobile=1&code=... нь Vercel болон статик сервер дээр 404 гарахгүй)
   const phoneQrUrl = useMemo(() => {
     const cleanBase = (phonePublicOrigin || '').trim().replace(/\/+$/, '');
-    return `${cleanBase}/mobile?code=${phonePairingCode}`;
+    return `${cleanBase}/?mobile=1&code=${phonePairingCode}`;
   }, [phonePublicOrigin, phonePairingCode]);
 
   // Шинэ 6 оронтой холболтын код үүсгэж серверт өрөө нээх
@@ -47,7 +48,7 @@ export function usePhoneCameraViewer({
     setPhonePairingNote(null);
 
     try {
-      await fetch('/api/pairing/create', {
+      await fetch(getSignalHttpUrl('/api/pairing/create'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -64,7 +65,7 @@ export function usePhoneCameraViewer({
   // Төлөв шалгах товч дарахад серверээс утас холбогдсон эсэхийг асуух
   const checkPairingStatus = async () => {
     try {
-      const response = await fetch(`/api/pairing/status?code=${phonePairingCode}`);
+      const response = await fetch(getSignalHttpUrl(`/api/pairing/status?code=${phonePairingCode}`));
       const data = (await response.json()) as {
         phoneConnected?: boolean;
         deviceName?: string;
@@ -88,8 +89,7 @@ export function usePhoneCameraViewer({
     if (!openPhoneDialog && !phoneLiveConnected) return;
     if (typeof window === 'undefined') return;
 
-    const wsProto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const ws = new WebSocket(`${wsProto}//${window.location.host}/ws/signal`);
+    const ws = new WebSocket(getSignalWsUrl());
     viewerWsRef.current = ws;
 
     const setupPeerConnection = () => {

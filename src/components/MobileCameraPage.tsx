@@ -10,6 +10,7 @@ import {
   Wifi,
   WifiOff,
 } from 'lucide-react';
+import { getSignalWsUrl } from '../lib/signalUrl';
 
 interface MobileCameraPageProps {
   initialCode?: string;
@@ -162,8 +163,7 @@ export const MobileCameraPage: React.FC<MobileCameraPageProps> = ({ initialCode 
         await videoRef.current.play().catch(() => undefined);
       }
 
-      const wsProto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const ws = new WebSocket(`${wsProto}//${window.location.host}/ws/signal`);
+      const ws = new WebSocket(getSignalWsUrl());
       wsRef.current = ws;
 
       ws.onopen = () => {

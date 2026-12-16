@@ -499,15 +499,17 @@ def train_and_export(X: np.ndarray, y: np.ndarray, out_dir: Path, epochs: int) -
 
     onnx_path = out_dir / "poselift_classifier.onnx"
     dummy_input = torch.randn(1, NUM_COORDS, SEQ_LEN, NUM_JOINTS, device=device)
-    torch.onnx.export(
-        model,
-        dummy_input,
-        str(onnx_path),
+    export_kwargs = dict(
         input_names=["keypoints"],
         output_names=["anomaly_logit"],
         dynamic_axes={"keypoints": {0: "batch"}, "anomaly_logit": {0: "batch"}},
         opset_version=15,
     )
+    try:
+        # PyTorch 2.6+ дээр onnxscript шаардахгүй классик экспортоор гаргана
+        torch.onnx.export(model, dummy_input, str(onnx_path), dynamo=False, **export_kwargs)
+    except TypeError:
+        torch.onnx.export(model, dummy_input, str(onnx_path), **export_kwargs)
     print(f"  -> Хадгалагдлаа: {onnx_path}")
 
     # ONNX файлыг onnxruntime-аар шууд шалгах

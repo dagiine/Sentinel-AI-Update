@@ -29,12 +29,13 @@ import {
 } from './data/mockData';
 import {
   auth,
+  AuthActionResult,
   deleteCameraInDb,
   logOut,
   registerCameraInDb,
   RegisterCameraInput,
   SavedAlertReview,
-  signInWithGoogle,
+  signInWithGoogleWithResult,
   subscribeUserAlerts,
   subscribeUserCameras,
   syncUserProfile,
@@ -459,12 +460,10 @@ function SentinelDashboardApp() {
     setOpenAuthDialog(true);
   };
 
-  const handleGoogleSignIn = async () => {
+  const handleGoogleSignIn = async (): Promise<AuthActionResult> => {
     setAuthLoading(true);
     try {
-      await signInWithGoogle();
-    } catch (err) {
-      console.error('Sign in failed:', err);
+      return await signInWithGoogleWithResult();
     } finally {
       setAuthLoading(false);
     }
@@ -518,7 +517,27 @@ function SentinelDashboardApp() {
       const createdId = await registerCameraInDb(user.uid, input);
       setSelectedCameraId(createdId);
       return { ok: true, msg: `${createdId} — ${cleanLoc} амжилттай бүртгэгдлээ.` };
-    } catch {
+    } catch (err) {
+      console.error('Register camera failed:', err);
+      const raw = err instanceof Error ? err.message : String(err);
+      if (/permission|insufficient/i.test(raw)) {
+        return {
+          ok: false,
+          msg: 'Firestore хандах эрх хүрэлцэхгүй байна. Дахин нэвтэрч оролдоно уу.',
+        };
+      }
+      if (/quota|resource-exhausted/i.test(raw)) {
+        return {
+          ok: false,
+          msg: 'Firestore өдрийн бичих квот хэтэрсэн байна (маргааш шинэчлэгдэнэ).',
+        };
+      }
+      if (/offline|unavailable|network|timeout/i.test(raw)) {
+        return {
+          ok: false,
+          msg: 'Интернэт эсвэл Firebase сервертэй холбогдож чадсангүй. Сүлжээгээ шалгаад дахин оролдоно уу.',
+        };
+      }
       return { ok: false, msg: 'Камер бүртгэх үед алдаа гарлаа. Дахин оролдоно уу.' };
     }
   };
