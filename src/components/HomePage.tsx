@@ -17,7 +17,15 @@ import {
   useSpring,
   useTransform,
 } from 'motion/react';
-import { ALERT_DISCLAIMER, CameraItem, PageKey } from '../data/mockData';
+import { CameraItem, PageKey } from '../data/mockData';
+import {
+  Lang,
+  trCameraStatus,
+  trMotionStatus,
+  trText,
+  trWeekday,
+  useLang,
+} from '../lib/i18n';
 import { SimulatedVideoCanvas } from './SimulatedVideoCanvas';
 
 interface HomePageProps {
@@ -45,44 +53,87 @@ interface ChapterItem {
   footnote: string;
 }
 
-const CHAPTERS: ChapterItem[] = [
-  {
-    key: 'detect',
-    index: '01',
-    title: 'Илрүүл',
-    headline: 'PoseLift загвараар биеийн цэгийн хөдөлгөөнийг танина',
-    desc:
-      'TeCSAR-UNCC PoseLift өгөгдлийн сан дээр сургасан загвар нь энгийн RGB болон утасны камераас хүний 2D/3D үе мөчний шилжилтийг ялгаж, хувь хүний дүрсийг хадгалахгүйгээр бодит хугацаанд эрсдэлийн оноо тооцоолно.',
-    footnote: '* Зөвхөн хөдөлгөөний хэв маягт суурилсан урьдчилсан дохиолол',
-  },
-  {
-    key: 'monitor',
-    index: '02',
-    title: 'Хяна',
-    headline: 'Салбарын бүх камерыг нэг дэлгэцээс зэрэг хянана',
-    desc:
-      'Бүртгэлээрээ нэвтэрч RTSP, USB эсвэл утасны WebRTC сувгийг хадгалан бодит цагийн дүрс, кадрын хурд болон илрүүлэлтийн түүхийг тасралтгүй ажиглана.',
-    footnote: '* Бүх суваг дээр AI хяналт зэрэг ажиллана',
-  },
-  {
-    key: 'review',
-    index: '03',
-    title: 'Шалга',
-    headline: 'Үйл явдлын өмнөх ба дараах бичлэгийг шууд шүүнэ',
-    desc:
-      'Сэжигтэй дохио гарах үед -5.0с-ээс +5.0с хүртэлх клипийг гүйлгэж шалгаад «Баталгаажсан» эсвэл «Буруу анхааруулга» төлөвт шилжүүлэн тэмдэглэл хадгална.',
-    footnote: '* Эцсийн шийдвэрийг ажилтан бичлэгт үндэслэн гаргана',
-  },
-  {
-    key: 'report',
-    index: '04',
-    title: 'Тайлагна',
-    headline: 'Өдрийн чиг хандлага ба эрсдэлийн тархалтыг харна',
-    desc:
-      'Өндөр, дунд, бага эрсдэлтэй тохиолдлууд болон баталгаажсан анхааруулгын статистикийг огноогоор шүүж, нэг товшилтоор CSV тайлан экспортолно.',
-    footnote: '* Бүх тооцоолол бодит цагийн өгөгдлөөс шинэчлэгдэнэ',
-  },
-];
+function getChapters(lang: Lang): ChapterItem[] {
+  if (lang === 'en') {
+    return [
+      {
+        key: 'detect',
+        index: '01',
+        title: 'Detect',
+        headline: 'Catch shoplifting behavior with PoseLift pose tracking',
+        desc:
+          'Trained on the PoseLift retail dataset, our model tracks 2D and 3D body keypoints from standard CCTV and smartphone feeds—flagging concealment and shelf-sweep behaviors without storing facial biometrics.',
+        footnote: '* Preliminary alerts based strictly on body-motion patterns',
+      },
+      {
+        key: 'monitor',
+        index: '02',
+        title: 'Monitor',
+        headline: 'Watch every store aisle from one live console',
+        desc:
+          'Sign in to connect IP/RTSP, USB, or smartphone cameras and monitor live video feeds, frame rates, and incident logs in real time.',
+        footnote: '* AI detection runs concurrently across all active feeds',
+      },
+      {
+        key: 'review',
+        index: '03',
+        title: 'Review',
+        headline: 'Inspect 5 seconds before and after every alert',
+        desc:
+          'When suspicious activity is flagged, scrub through the 10-second pre- and post-event clip, add shift notes, and mark it as Confirmed or False Alert.',
+        footnote: '* Staff make the final call based on video evidence',
+      },
+      {
+        key: 'report',
+        index: '04',
+        title: 'Report',
+        headline: 'Track loss-prevention trends at a glance',
+        desc:
+          'Filter high, medium, and low risk incidents by date range and export verified incident logs as CSV in one click.',
+        footnote: '* Metrics update automatically from live shift reviews',
+      },
+    ];
+  }
+
+  return [
+    {
+      key: 'detect',
+      index: '01',
+      title: 'Илрүүл',
+      headline: 'PoseLift загвараар биеийн цэгийн хөдөлгөөнийг танина',
+      desc:
+        'TeCSAR-UNCC PoseLift өгөгдлийн сан дээр сургасан загвар нь энгийн RGB болон утасны камераас хүний 2D/3D үе мөчний шилжилтийг ялгаж, хувь хүний дүрсийг хадгалахгүйгээр бодит хугацаанд эрсдэлийн оноо тооцоолно.',
+      footnote: '* Зөвхөн хөдөлгөөний хэв маягт суурилсан урьдчилсан дохиолол',
+    },
+    {
+      key: 'monitor',
+      index: '02',
+      title: 'Хяна',
+      headline: 'Салбарын бүх камерыг нэг дэлгэцээс зэрэг хянана',
+      desc:
+        'Бүртгэлээрээ нэвтэрч RTSP, USB эсвэл утасны WebRTC сувгийг хадгалан бодит цагийн дүрс, кадрын хурд болон илрүүлэлтийн түүхийг тасралтгүй ажиглана.',
+      footnote: '* Бүх суваг дээр AI хяналт зэрэг ажиллана',
+    },
+    {
+      key: 'review',
+      index: '03',
+      title: 'Шалга',
+      headline: 'Үйл явдлын өмнөх ба дараах бичлэгийг шууд шүүнэ',
+      desc:
+        'Сэжигтэй тохиолдол илрэх үед өмнөх 5-аас дараагийн 5 секундийн бичлэгийг гүйлгэж шалгаад «Баталгаажсан» эсвэл «Буруу анхааруулга» төлөвт шилжүүлэн тэмдэглэл хадгална.',
+      footnote: '* Эцсийн шийдвэрийг ажилтан бичлэгт үндэслэн гаргана',
+    },
+    {
+      key: 'report',
+      index: '04',
+      title: 'Тайлагна',
+      headline: 'Өдрийн чиг хандлага ба эрсдэлийн тархалтыг харна',
+      desc:
+        'Өндөр, дунд, бага эрсдэлтэй тохиолдлууд болон баталгаажсан анхааруулгын статистикийг огноогоор шүүж, нэг товшилтоор CSV тайлан татаж авна.',
+      footnote: '* Бүх тооцоолол бодит цагийн өгөгдлөөс шинэчлэгдэнэ',
+    },
+  ];
+}
 
 const WEEKLY_METRICS = [
   { day: 'Дав', total: 42, high: 22 },
@@ -109,12 +160,15 @@ export const HomePage: React.FC<HomePageProps> = ({
   onOpenAuthModal,
   onSimulateAndInspect,
 }) => {
+  const { lang } = useLang();
+  const chapters = useMemo(() => getChapters(lang), [lang]);
   const [activeChapter, setActiveChapter] = useState<ChapterKey>('detect');
   const [clipPlaying, setClipPlaying] = useState(true);
   const [clipSec, setClipSec] = useState(5.2);
   const [liveHeroScore, setLiveHeroScore] = useState(89);
   const [thresholdPct, setThresholdPct] = useState(72);
   const [spotlight, setSpotlight] = useState({ x: 50, y: 38 });
+  const [latencyHovered, setLatencyHovered] = useState(false);
 
   const heroSectionRef = useRef<HTMLElement | null>(null);
   const heroFrameRef = useRef<HTMLDivElement | null>(null);
@@ -132,7 +186,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   const mouseTiltX = useSpring(rawMouseTiltX, { stiffness: 150, damping: 22 });
   const mouseTiltY = useSpring(rawMouseTiltY, { stiffness: 150, damping: 22 });
 
-  // Scroll-driven Hero heading zoom-down + lift + fade (Capital.xyz signature effect)
+  // Scroll-driven Hero heading zoom-down + lift + fade
   const { scrollYProgress: heroTextScroll } = useScroll({
     target: heroSectionRef,
     offset: ['start start', 'end start'],
@@ -147,13 +201,13 @@ export const HomePage: React.FC<HomePageProps> = ({
   });
   const heroHeadingOpacity = useTransform(heroTextScroll, [0, 0.45], [1, 0.15]);
 
-  // Hero Computer Hardware Frame zoom-up & smooth settle on scroll (without preserve-3d z-bleeding)
+  // Hero Computer Hardware Frame zoom-up & smooth settle on scroll
   const { scrollYProgress: heroFrameScroll } = useScroll({
     target: heroFrameRef,
     offset: ['start end', 'end start'],
   });
-  const rawHeroScale = useTransform(heroFrameScroll, [0, 0.36, 0.88], [0.88, 1.02, 0.97]);
-  const rawHeroScrollY = useTransform(heroFrameScroll, [0, 0.38], [44, 0]);
+  const rawHeroScale = useTransform(heroFrameScroll, [0, 0.36, 0.88], [0.93, 1.01, 0.97]);
+  const rawHeroScrollY = useTransform(heroFrameScroll, [0, 0.38], [14, 0]);
 
   const heroScale = useSpring(rawHeroScale, { stiffness: 165, damping: 26 });
   const heroScrollY = useSpring(rawHeroScrollY, { stiffness: 165, damping: 26 });
@@ -177,7 +231,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       let closestKey: ChapterKey = 'detect';
       let minDistance = Infinity;
 
-      CHAPTERS.forEach((c) => {
+      chapters.forEach((c) => {
         const el = chapterRefs.current[c.key];
         if (!el) return;
         const rect = el.getBoundingClientRect();
@@ -206,7 +260,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onScroll);
     };
-  }, []);
+  }, [chapters]);
 
   // Subtle live AI confidence pulse in Hero stage
   useEffect(() => {
@@ -261,7 +315,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       {/* 1. HERO SECTION (Light: #efece6 matching nav | Dark: #040503) */}
       <section
         ref={heroSectionRef}
-        className="relative isolate overflow-hidden bg-[#efece6] text-[#161616] dark:bg-[#040503] dark:text-[#efece6] pt-16 pb-24 lg:pt-28 lg:pb-36"
+        className="relative isolate overflow-hidden bg-[#efece6] text-[#161616] dark:bg-[#040503] dark:text-[#efece6] pt-8 pb-20 sm:pt-10 lg:pt-12 lg:pb-28"
       >
         <div className="mx-auto max-w-[1280px] px-5 sm:px-8 lg:px-12 text-center">
           <motion.div
@@ -272,26 +326,18 @@ export const HomePage: React.FC<HomePageProps> = ({
             }}
             className="origin-center will-change-transform"
           >
-            {/* Staggered Masked Kinetic Headline — extra line-height & descender space for Cyrillic у/ү */}
-            <h1 className="mx-auto max-w-[16ch] text-[clamp(2.75rem,6.5vw,5.8rem)] font-medium tracking-[-0.045em] leading-[1.14] text-[#161616] dark:text-[#efece6] text-balance">
-              <span className="block overflow-hidden pb-[0.14em] -mb-[0.06em]">
+            {/* Staggered Masked Kinetic Headline — ALL CAPS */}
+            <h1 className="mx-auto max-w-[26ch] text-[clamp(2.25rem,5vw,4.75rem)] font-medium tracking-[-0.035em] leading-[1.12] uppercase text-[#161616] dark:text-[#efece6] text-balance">
+              <span className="block overflow-hidden pb-[0.14em]">
                 <motion.span
                   initial={{ y: '108%', opacity: 0 }}
                   animate={{ y: '0%', opacity: 1 }}
                   transition={{ duration: 0.72, delay: 0.04, ease: CAP_EASE }}
                   className="block pb-[0.04em]"
                 >
-                  Орчин үеийн хяналт
-                </motion.span>
-              </span>
-              <span className="block overflow-hidden pb-[0.14em]">
-                <motion.span
-                  initial={{ y: '108%', opacity: 0 }}
-                  animate={{ y: '0%', opacity: 1 }}
-                  transition={{ duration: 0.76, delay: 0.15, ease: CAP_EASE }}
-                  className="block pb-[0.04em]"
-                >
-                  SENTINEL AI дээр суурилна.
+                  {lang === 'en'
+                    ? 'AI-DRIVEN SECURITY & BEHAVIOR ANALYSIS'
+                    : 'ХИЙМЭЛ ОЮУНД СУУРИЛСАН УХААЛАГ ХАМГААЛАЛТ'}
                 </motion.span>
               </span>
             </h1>
@@ -301,24 +347,35 @@ export const HomePage: React.FC<HomePageProps> = ({
               initial={{ opacity: 0, y: 18 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.55, delay: 0.28, ease: CAP_EASE }}
-              className="mt-10 flex justify-center"
+              className="mt-7 flex justify-center"
             >
               <button
                 type="button"
                 onClick={() => onNavigate('monitoring')}
-                className="capital-glow-btn cursor-pointer"
+                className="group capital-glow-btn cursor-pointer"
               >
                 <span className="capital-glow-ring" aria-hidden="true" />
-                <span className="capital-glow-inner bg-[#161616] text-[#efece6] dark:bg-[#efece6] dark:text-[#161616] px-8 py-3.5 text-sm font-semibold">
-                  <span>{isSignedIn ? 'Шууд хяналт эхлүүлэх' : 'Демо горим турших'}</span>
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                <span className="capital-glow-inner bg-[#161616] text-[#efece6] dark:bg-[#efece6] dark:text-[#161616] px-8 py-3.5 text-sm font-semibold transition-opacity duration-200 group-hover:opacity-95">
+                  <span>
+                    {lang === 'en'
+                      ? isSignedIn
+                        ? 'Open Live Monitor'
+                        : 'Try Live Demo'
+                      : isSignedIn
+                        ? 'Шууд хяналт эхлүүлэх'
+                        : 'Демо горим турших'}
+                  </span>
+                  <ArrowRight
+                    className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1"
+                    aria-hidden="true"
+                  />
                 </span>
               </button>
             </motion.div>
           </motion.div>
 
           {/* Hero Computer / Laptop Hardware Mockup */}
-          <div className="relative mx-auto mt-16 lg:mt-20 max-w-[1080px]">
+          <div className="relative mx-auto mt-8 sm:mt-10 lg:mt-11 max-w-[1080px]">
             <motion.div
               aria-hidden="true"
               animate={{ rotate: 360 }}
@@ -373,10 +430,12 @@ export const HomePage: React.FC<HomePageProps> = ({
                     <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 border-b border-[#e7e4de] dark:border-[#262523] px-2 pb-3 text-xs">
                       <div className="flex items-center gap-4">
                         <span className="font-semibold tracking-tight text-[#161616] dark:text-[#efece6]">
-                          Камерын хяналт
+                          {lang === 'en' ? 'Live Camera Feeds' : 'Камерын хяналт'}
                         </span>
                         <span className="hidden sm:inline text-[#65635e] dark:text-[#8e8c87]">
-                          {onlineCameraCount} / {cameras.length} камер онлайн
+                          {lang === 'en'
+                            ? `${onlineCameraCount} of ${cameras.length} online`
+                            : `${onlineCameraCount} / ${cameras.length} камер холбогдсон`}
                         </span>
                       </div>
                       <button
@@ -384,7 +443,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                         onClick={onSimulateAndInspect}
                         className="font-mono-tabular text-xs font-medium text-[#161616] dark:text-[#a5efd9] hover:underline cursor-pointer"
                       >
-                        Жишээ илрүүлэлт турших →
+                        {lang === 'en' ? 'Run sample alert →' : 'Жишээ илрүүлэлт турших →'}
                       </button>
                     </div>
 
@@ -403,8 +462,14 @@ export const HomePage: React.FC<HomePageProps> = ({
                           className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-black/25"
                         />
                         <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between text-[11px] font-mono-tabular text-[#efece6]">
-                          <span>CAM-02 · Гол тавиур · Бодит цагийн симуляци</span>
-                          <span className="text-[#ed5145]">AI магадлал: {liveHeroScore}%</span>
+                          <span>
+                            {lang === 'en'
+                              ? 'CAM-02 · Main Aisle · Live Feed'
+                              : 'CAM-02 · Гол тавиур · Бодит цагийн симуляци'}
+                          </span>
+                          <span className="text-[#ed5145]">
+                            {lang === 'en' ? `Confidence: ${liveHeroScore}%` : `AI магадлал: ${liveHeroScore}%`}
+                          </span>
                         </div>
                       </div>
 
@@ -424,7 +489,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                             >
                               <div className="min-w-0">
                                 <div className="text-xs font-semibold text-[#161616] dark:text-[#efece6] truncate">
-                                  {cam.name}
+                                  {trText(cam.name, lang)}
                                 </div>
                                 <div className="font-mono-tabular text-[11px] text-[#65635e] dark:text-[#8e8c87] mt-0.5">
                                   {cam.resolution} · {cam.fps} fps
@@ -439,7 +504,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                                       : 'text-[#237a4b] dark:text-[#5fb477]'
                                 }`}
                               >
-                                {cam.motion_status}
+                                {trMotionStatus(cam.motion_status, lang)}
                               </span>
                             </motion.button>
                           );
@@ -471,7 +536,7 @@ export const HomePage: React.FC<HomePageProps> = ({
           {/* Quick Sticky Chapter Rail */}
           <div className="sticky top-[72px] z-20 -mx-2 px-2 py-3 bg-[#0e0e0d]/92 dark:bg-[#efece6]/92 backdrop-blur-md border-b border-[#262523] dark:border-[#d7d3ca] flex flex-wrap items-center justify-between gap-4">
             <div className="flex flex-wrap items-center gap-2">
-              {CHAPTERS.map((c) => {
+              {chapters.map((c) => {
                 const active = c.key === activeChapter;
                 return (
                   <button
@@ -500,14 +565,16 @@ export const HomePage: React.FC<HomePageProps> = ({
               })}
             </div>
             <span className="hidden sm:inline text-xs text-[#a6a39d] dark:text-[#65635e]">
-              Доош гүйлгэж бүх 4 үе шатыг үзнэ үү
+              {lang === 'en'
+                ? 'Scroll to walk through all 4 stages'
+                : 'Доош гүйлгэж бүх 4 үе шатыг үзнэ үү'}
             </span>
           </div>
 
           <div className="mt-10 grid grid-cols-1 items-start gap-12 lg:grid-cols-12">
-            {/* Left Scrolling Narrative Beats (Single unified narrative per chapter) */}
+            {/* Left Scrolling Narrative Beats */}
             <div className="lg:col-span-5 space-y-12 lg:space-y-32 lg:py-16">
-              {CHAPTERS.map((c) => {
+              {chapters.map((c) => {
                 const isActive = activeChapter === c.key;
                 return (
                   <motion.div
@@ -549,11 +616,11 @@ export const HomePage: React.FC<HomePageProps> = ({
               <div className="rounded-[26px] border border-[#2c2b28] dark:border-[#d7d3ca] bg-[#161616] dark:bg-[#ffffff] text-[#efece6] dark:text-[#161616] p-5 sm:p-6 shadow-[0_28px_70px_-26px_rgba(0,0,0,0.85)] dark:shadow-[0_24px_65px_-26px_rgba(0,0,0,0.16)] min-h-[420px] flex flex-col justify-between">
                 <div className="flex items-center justify-between border-b border-[#262523] dark:border-[#e7e4de] pb-3 mb-4 text-xs">
                   <span className="font-mono-tabular font-semibold text-[#efece6] dark:text-[#161616]">
-                    {CHAPTERS.find((item) => item.key === activeChapter)?.index} ·{' '}
-                    {CHAPTERS.find((item) => item.key === activeChapter)?.title}
+                    {chapters.find((item) => item.key === activeChapter)?.index} ·{' '}
+                    {chapters.find((item) => item.key === activeChapter)?.title}
                   </span>
                   <span className="text-[#a6a39d] dark:text-[#65635e]">
-                    Интерактив урьдчилсан харагдац
+                    {lang === 'en' ? 'Live Preview' : 'Интерактив урьдчилсан харагдац'}
                   </span>
                 </div>
 
@@ -569,19 +636,41 @@ export const HomePage: React.FC<HomePageProps> = ({
                     {activeChapter === 'detect' && (
                       <div className="space-y-4">
                         <div className="flex items-center justify-between text-xs text-[#a6a39d] dark:text-[#65635e]">
-                          <span>PoseLift шинжилгээ · INC-2026-114</span>
+                          <span>
+                            {lang === 'en'
+                              ? 'PoseLift Tracking · INC-2026-114'
+                              : 'PoseLift шинжилгээ · INC-2026-114'}
+                          </span>
                           <span className="font-mono-tabular text-[#efece6] dark:text-[#161616]">
-                            Босго: {thresholdPct}%
+                            {lang === 'en' ? `Threshold: ${thresholdPct}%` : `Босго: ${thresholdPct}%`}
                           </span>
                         </div>
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                           {[
-                            { label: 'Их биеийн эргэлт', val: '3 удаа', note: '~140° өөрчлөлт' },
-                            { label: 'Гарын шилжилт', val: '2.4 сек', note: 'Огцом таталт' },
                             {
-                              label: 'Анхааруулгын төлөв',
-                              val: 89 >= thresholdPct ? 'Идэвхтэй' : 'Хүлээх',
-                              note: `AI оноо 89% ≥ ${thresholdPct}%`,
+                              label: lang === 'en' ? 'Torso Pivot' : 'Их биеийн эргэлт',
+                              val: lang === 'en' ? '3 turns' : '3 удаа',
+                              note: lang === 'en' ? '~140° shift' : '~140° өөрчлөлт',
+                            },
+                            {
+                              label: lang === 'en' ? 'Hand Reach' : 'Гарын шилжилт',
+                              val: lang === 'en' ? '2.4s' : '2.4 сек',
+                              note: lang === 'en' ? 'Sudden grab' : 'Огцом таталт',
+                            },
+                            {
+                              label: lang === 'en' ? 'Alert State' : 'Анхааруулгын төлөв',
+                              val:
+                                lang === 'en'
+                                  ? 89 >= thresholdPct
+                                    ? 'Triggered'
+                                    : 'Standby'
+                                  : 89 >= thresholdPct
+                                    ? 'Идэвхтэй'
+                                    : 'Хүлээх',
+                              note:
+                                lang === 'en'
+                                  ? `Confidence 89% ≥ ${thresholdPct}%`
+                                  : `AI оноо 89% ≥ ${thresholdPct}%`,
                             },
                           ].map((m, idx) => (
                             <motion.div
@@ -638,7 +727,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                           </div>
                           <div className="pt-2 border-t border-[#262523] dark:border-[#e7e4de] flex items-center gap-3">
                             <span className="text-[11px] text-[#a6a39d] dark:text-[#65635e] whitespace-nowrap">
-                              Мэдрэх босго:
+                              {lang === 'en' ? 'Alert threshold:' : 'Мэдрэх босго:'}
                             </span>
                             <input
                               type="range"
@@ -646,7 +735,11 @@ export const HomePage: React.FC<HomePageProps> = ({
                               max={95}
                               value={thresholdPct}
                               onChange={(e) => setThresholdPct(Number(e.target.value))}
-                              aria-label="Мэдрэх босго тохируулах"
+                              aria-label={
+                                lang === 'en'
+                                  ? 'Adjust alert threshold'
+                                  : 'Мэдрэх босго тохируулах'
+                              }
                               className="flex-1 accent-[#efece6] dark:accent-[#161616] cursor-pointer"
                             />
                           </div>
@@ -657,23 +750,29 @@ export const HomePage: React.FC<HomePageProps> = ({
                     {activeChapter === 'monitor' && (
                       <div className="space-y-3.5">
                         <div className="flex items-center justify-between text-xs text-[#a6a39d] dark:text-[#65635e]">
-                          <span>Шууд камерын сүлжээ ({cameras.length} суваг)</span>
-                          <div className="flex items-center gap-3">
-                            <button
-                              type="button"
-                              onClick={onOpenRegisterModal}
-                              className="font-semibold text-[#a5efd9] dark:text-[#161616] hover:underline cursor-pointer"
-                            >
-                              + Камер бүртгэх
-                            </button>
-                            <button
-                              type="button"
-                              onClick={onOpenPhoneDialog}
-                              className="font-semibold text-[#bfbcb7] dark:text-[#65635e] hover:underline cursor-pointer"
-                            >
-                              QR холболт
-                            </button>
-                          </div>
+                          <span>
+                            {lang === 'en'
+                              ? `Store Camera Grid (${cameras.length} feeds)`
+                              : `Шууд камерын сүлжээ (${cameras.length} суваг)`}
+                          </span>
+                          {isSignedIn && (
+                            <div className="flex items-center gap-3">
+                              <button
+                                type="button"
+                                onClick={onOpenRegisterModal}
+                                className="font-semibold text-[#a5efd9] dark:text-[#161616] hover:underline cursor-pointer"
+                              >
+                                {lang === 'en' ? '+ Add Camera' : '+ Камер бүртгэх'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={onOpenPhoneDialog}
+                                className="font-semibold text-[#bfbcb7] dark:text-[#65635e] hover:underline cursor-pointer"
+                              >
+                                {lang === 'en' ? 'Pair Phone' : 'QR холболт'}
+                              </button>
+                            </div>
+                          )}
                         </div>
                         <div className="grid grid-cols-2 gap-3">
                           {cameras.slice(0, 4).map((cam) => {
@@ -700,10 +799,10 @@ export const HomePage: React.FC<HomePageProps> = ({
                                   />
                                   <div className="absolute bottom-2 left-2.5 right-2.5 flex items-center justify-between text-[10px] font-mono-tabular text-[#efece6]">
                                     <span className="truncate font-semibold">
-                                      {cam.camera_id} · {cam.location}
+                                      {cam.camera_id} · {trText(cam.location, lang)}
                                     </span>
                                     <span className={isOnline ? 'text-[#5fb477]' : 'text-[#ed5145]'}>
-                                      {cam.status}
+                                      {trCameraStatus(cam.status, lang)}
                                     </span>
                                   </div>
                                 </div>
@@ -717,9 +816,15 @@ export const HomePage: React.FC<HomePageProps> = ({
                     {activeChapter === 'review' && (
                       <div className="space-y-4">
                         <div className="flex items-center justify-between text-xs text-[#a6a39d] dark:text-[#65635e]">
-                          <span>Бичлэг шалгах цонх · -5с / +5с</span>
+                          <span>
+                            {lang === 'en'
+                              ? 'Clip Playback · ±5s Incident Window'
+                              : 'Бичлэг шалгах цонх · Өмнөх 5 – дараагийн 5 сек'}
+                          </span>
                           <span className="font-mono-tabular text-[#efece6] dark:text-[#161616]">
-                            {clipSec.toFixed(1)}с / 13.0с · AI {liveScore}%
+                            {clipSec.toFixed(1)}
+                            {lang === 'en' ? 's' : 'с'} / 13.0{lang === 'en' ? 's' : 'с'} · AI{' '}
+                            {liveScore}%
                           </span>
                         </div>
                         <div className="relative aspect-video overflow-hidden rounded-[16px] bg-[#0d0e0c]">
@@ -738,13 +843,23 @@ export const HomePage: React.FC<HomePageProps> = ({
                             style={{ left: `${Math.min(96, Math.max(4, (clipSec / 13) * 100))}%` }}
                           />
                           <div className="absolute bottom-3 left-3 right-3 flex justify-between text-[11px] font-mono-tabular text-[#efece6]">
-                            <span>INC-2026-114 · Симуляци клип</span>
+                            <span>
+                              {lang === 'en'
+                                ? 'INC-2026-114 · Sample clip'
+                                : 'INC-2026-114 · Симуляци бичлэг'}
+                            </span>
                             <span>
                               {clipSec < 5
-                                ? 'Өмнөх агшин'
+                                ? lang === 'en'
+                                  ? 'Before'
+                                  : 'Өмнөх агшин'
                                 : clipSec <= 8
-                                  ? 'Илрүүлэлтийн мөч'
-                                  : 'Дараах агшин'}
+                                  ? lang === 'en'
+                                    ? 'Flagged moment'
+                                    : 'Илрүүлэлтийн мөч'
+                                  : lang === 'en'
+                                    ? 'After'
+                                    : 'Дараах агшин'}
                             </span>
                           </div>
                         </div>
@@ -759,7 +874,15 @@ export const HomePage: React.FC<HomePageProps> = ({
                             ) : (
                               <Play className="h-3.5 w-3.5" />
                             )}
-                            <span>{clipPlaying ? 'Зогсоох' : 'Тоглуулах'}</span>
+                            <span>
+                              {lang === 'en'
+                                ? clipPlaying
+                                  ? 'Pause'
+                                  : 'Play'
+                                : clipPlaying
+                                  ? 'Зогсоох'
+                                  : 'Тоглуулах'}
+                            </span>
                           </button>
                           <button
                             type="button"
@@ -770,7 +893,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                             className="inline-flex items-center gap-1 rounded-full border border-[#302f2f] dark:border-[#d7d3ca] px-3.5 py-2 text-xs font-medium text-[#efece6] dark:text-[#161616] cursor-pointer"
                           >
                             <RotateCcw className="h-3.5 w-3.5" />
-                            <span>-5с</span>
+                            <span>{lang === 'en' ? 'Back 5s' : 'Өмнөх 5 сек'}</span>
                           </button>
                           <input
                             type="range"
@@ -779,7 +902,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                             step={0.1}
                             value={clipSec}
                             onChange={(e) => setClipSec(Number(e.target.value))}
-                            aria-label="Клипийн цаг гүйлгэх"
+                            aria-label={lang === 'en' ? 'Scrub clip time' : 'Бичлэгийн цаг гүйлгэх'}
                             className="flex-1 min-w-[120px] accent-[#efece6] dark:accent-[#161616] cursor-pointer"
                           />
                         </div>
@@ -791,7 +914,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                         <div className="grid grid-cols-3 gap-3">
                           <div className="rounded-[14px] border border-[#2c2b28] dark:border-[#e7e4de] bg-[#0e0e0d] dark:bg-[#f7f5f0] p-3.5">
                             <div className="text-[11px] text-[#a6a39d] dark:text-[#65635e]">
-                              Нийт дохио
+                              {lang === 'en' ? 'Total Incidents' : 'Нийт тохиолдол'}
                             </div>
                             <div className="font-mono-tabular mt-1 text-2xl font-semibold text-[#efece6] dark:text-[#161616]">
                               {totalAlertsCount}
@@ -799,7 +922,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                           </div>
                           <div className="rounded-[14px] border border-[#2c2b28] dark:border-[#e7e4de] bg-[#0e0e0d] dark:bg-[#f7f5f0] p-3.5">
                             <div className="text-[11px] text-[#a6a39d] dark:text-[#65635e]">
-                              Шалгах
+                              {lang === 'en' ? 'Needs Review' : 'Шалгах'}
                             </div>
                             <div className="font-mono-tabular mt-1 text-2xl font-semibold text-[#ed5145] dark:text-[#ba3d2c]">
                               {pendingCount}
@@ -807,7 +930,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                           </div>
                           <div className="rounded-[14px] border border-[#2c2b28] dark:border-[#e7e4de] bg-[#0e0e0d] dark:bg-[#f7f5f0] p-3.5">
                             <div className="text-[11px] text-[#a6a39d] dark:text-[#65635e]">
-                              Камер
+                              {lang === 'en' ? 'Online Feeds' : 'Камер'}
                             </div>
                             <div className="font-mono-tabular mt-1 text-2xl font-semibold text-[#5fb477] dark:text-[#237a4b]">
                               {onlineCameraCount}
@@ -818,10 +941,12 @@ export const HomePage: React.FC<HomePageProps> = ({
                         <div className="rounded-[16px] border border-[#2c2b28] dark:border-[#e7e4de] bg-[#0e0e0d] dark:bg-[#f7f5f0] p-4">
                           <div className="flex items-center justify-between text-xs mb-3">
                             <span className="font-semibold text-[#efece6] dark:text-[#161616]">
-                              7 хоногийн илрүүлэлтийн хэмнэл
+                              {lang === 'en'
+                                ? '7-Day Incident Volume'
+                                : '7 хоногийн илрүүлэлтийн хэмнэл'}
                             </span>
                             <span className="font-mono-tabular text-[11px] text-[#a6a39d] dark:text-[#65635e]">
-                              Нийт / Өндөр эрсдэл
+                              {lang === 'en' ? 'Total / High Risk' : 'Нийт / Өндөр эрсдэл'}
                             </span>
                           </div>
                           <div className="h-28 flex items-end justify-between gap-2">
@@ -842,7 +967,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                                   />
                                 </div>
                                 <span className="text-[10px] font-mono-tabular text-[#a6a39d] dark:text-[#65635e]">
-                                  {d.day}
+                                  {trWeekday(d.day, lang)}
                                 </span>
                               </div>
                             ))}
@@ -852,10 +977,14 @@ export const HomePage: React.FC<HomePageProps> = ({
                         <div className="rounded-[16px] border border-[#2c2b28] dark:border-[#e7e4de] bg-[#0e0e0d] dark:bg-[#f7f5f0] p-4 flex items-center justify-between gap-4">
                           <div>
                             <div className="text-sm font-semibold text-[#efece6] dark:text-[#161616]">
-                              CSV тайлан ба өдрийн график
+                              {lang === 'en'
+                                ? 'CSV Exports & Daily Trends'
+                                : 'CSV тайлан ба өдрийн график'}
                             </div>
                             <div className="text-xs text-[#a6a39d] dark:text-[#65635e] mt-0.5">
-                              Огноогоор шүүж, баталгаажсан түүхийг татах
+                              {lang === 'en'
+                                ? 'Filter by date and download verified logs'
+                                : 'Огноогоор шүүж, баталгаажсан түүхийг татах'}
                             </div>
                           </div>
                           <button
@@ -863,7 +992,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                             onClick={() => onNavigate('reports')}
                             className="rounded-full bg-[#efece6] text-[#161616] dark:bg-[#161616] dark:text-[#efece6] px-4 py-2 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
                           >
-                            Тайлан нээх
+                            {lang === 'en' ? 'View Reports' : 'Тайлан нээх'}
                           </button>
                         </div>
                       </div>
@@ -884,115 +1013,372 @@ export const HomePage: React.FC<HomePageProps> = ({
         <div className="mx-auto max-w-[1100px] px-5 sm:px-8 text-center">
           <motion.div style={{ scale: statementScale }}>
             <h2 className="mx-auto max-w-[18ch] text-[clamp(2.2rem,4.9vw,4.6rem)] font-medium tracking-[-0.045em] leading-[1.08] text-balance">
-              &lt; 500 мс хурдаар бүх хөдөлгөөнийг шинжилнэ
+              {'< '}
+              <span
+                tabIndex={0}
+                onMouseEnter={() => setLatencyHovered(true)}
+                onMouseLeave={() => setLatencyHovered(false)}
+                onFocus={() => setLatencyHovered(true)}
+                onBlur={() => setLatencyHovered(false)}
+                aria-label={
+                  lang === 'en' ? '500 milliseconds (0.5 seconds)' : '500 миллисекунд (0.5 секунд)'
+                }
+                className="relative inline-grid place-items-center cursor-help underline decoration-dotted decoration-current/45 underline-offset-[8px] focus:outline-none"
+              >
+                <span
+                  className={`col-start-1 row-start-1 transition-all duration-200 ${
+                    latencyHovered
+                      ? 'opacity-0 -translate-y-2 scale-95'
+                      : 'opacity-100 translate-y-0 scale-100'
+                  }`}
+                >
+                  {lang === 'en' ? '500 ms' : '500 мс'}
+                </span>
+                <span
+                  className={`col-start-1 row-start-1 transition-all duration-200 ${
+                    latencyHovered
+                      ? 'opacity-100 translate-y-0 scale-100'
+                      : 'opacity-0 translate-y-2 scale-95'
+                  }`}
+                >
+                  {lang === 'en' ? '0.5 s' : '0.5 с'}
+                </span>
+              </span>
+              {lang === 'en'
+                ? ' latency across every motion frame'
+                : ' хурдаар бүх хөдөлгөөнийг шинжилнэ'}
             </h2>
             <p className="mx-auto mt-5 max-w-[54ch] text-sm sm:text-lg leading-relaxed opacity-80">
-              Тусгай мэдрэгч суурилуулахгүйгээр энгийн RGB болон утасны камераас сэжигтэй хэв маягийг ялгана.
+              {lang === 'en'
+                ? 'Detect shoplifting behavior from existing CCTV or smartphone cameras—no specialized hardware required.'
+                : 'Тусгай мэдрэгч суурилуулахгүйгээр энгийн RGB болон утасны камераас сэжигтэй хэв маягийг ялгана.'}
             </p>
           </motion.div>
         </div>
       </section>
 
-      {/* 4. DUAL-DEVICE SHOWCASE (Alternating Band -> Light: Black | Dark: #efece6) */}
+      {/* 4. MULTI-DEVICE SHOWCASE: PHONE + TABLET + LAPTOP (Alternating Band -> Light: Black | Dark: #efece6) */}
       <section
         className="bg-[#0e0e0d] text-[#efece6] dark:bg-[#efece6] dark:text-[#161616] border-t border-[#262523] dark:border-[#d7d3ca] py-24 lg:py-32 transition-colors duration-300 overflow-hidden"
       >
-        <div className="mx-auto max-w-[1280px] px-5 sm:px-8 lg:px-12">
-          <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-12">
+        <div className="mx-auto max-w-[1340px] px-5 sm:px-8 lg:px-12">
+          <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-6 xl:gap-8">
+            {/* Зүүн талын текст ба товч */}
             <motion.div
               initial={{ opacity: 0, y: 24 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true, amount: 0.3 }}
               transition={{ duration: 0.6, ease: CAP_EASE }}
-              className="lg:col-span-5 space-y-5"
+              className="lg:col-span-4 space-y-5"
             >
-              <h2 className="text-[clamp(2.4rem,4.8vw,4.3rem)] font-medium tracking-[-0.045em] leading-[1.04]">
-                SENTINEL AI
-                <br />
-                хаана ч
-                <br />
-                тантай хамт
-              </h2>
-              <p className="max-w-[38ch] text-sm sm:text-base leading-relaxed opacity-80">
-                Шинэ камер бүртгүүлж, ширээний компьютер болон гар утаснаасаа шууд хянаарай.
+              {lang === 'en' ? (
+                <h2 className="text-[clamp(2.2rem,4.1vw,3.7rem)] font-medium tracking-[-0.045em] leading-[1.04]">
+                  SENTINEL AI
+                  <br />
+                  on every
+                  <br />
+                  screen
+                </h2>
+              ) : (
+                <h2 className="text-[clamp(2.2rem,4.1vw,3.7rem)] font-medium tracking-[-0.045em] leading-[1.04]">
+                  SENTINEL AI
+                  <br />
+                  хаана ч
+                  <br />
+                  тантай хамт
+                </h2>
+              )}
+              <p className="max-w-[34ch] text-sm sm:text-base leading-relaxed opacity-80">
+                {lang === 'en'
+                  ? 'Monitor live feeds, review flagged clips, and manage shifts right from your phone, tablet, or laptop.'
+                  : 'Гар утас, таблет болон зөөврийн компьютер дээрээс шууд камер, анхааруулга болон бичлэг шалгалтаа удирдаарай.'}
               </p>
+
               <div className="flex flex-wrap gap-3 pt-1">
-                <button
-                  type="button"
-                  onClick={onOpenRegisterModal}
-                  className="rounded-full bg-[#efece6] text-[#161616] dark:bg-[#161616] dark:text-[#efece6] px-5 py-2.5 text-xs font-semibold inline-flex items-center gap-2 cursor-pointer"
-                >
-                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Камер бүртгэх</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={onOpenPhoneDialog}
-                  className="rounded-full border border-current/25 px-5 py-2.5 text-xs font-semibold inline-flex items-center gap-2 cursor-pointer"
-                >
-                  <Smartphone className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Утас QR холбох</span>
-                </button>
+                {isSignedIn ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={onOpenRegisterModal}
+                      className="rounded-full bg-[#efece6] text-[#161616] dark:bg-[#161616] dark:text-[#efece6] hover:opacity-90 hover:-translate-y-0.5 transition-all px-5 py-2.5 text-xs font-semibold inline-flex items-center gap-2 cursor-pointer"
+                    >
+                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{lang === 'en' ? 'Add Camera' : 'Камер бүртгэх'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onOpenPhoneDialog}
+                      className="rounded-full border border-current/25 hover:border-current hover:-translate-y-0.5 transition-all px-5 py-2.5 text-xs font-semibold inline-flex items-center gap-2 cursor-pointer"
+                    >
+                      <Smartphone className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{lang === 'en' ? 'Pair Phone Camera' : 'Утасны камер холбох'}</span>
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('monitoring')}
+                    className="group rounded-full bg-[#efece6] text-[#161616] dark:bg-[#161616] dark:text-[#efece6] hover:opacity-95 hover:-translate-y-0.5 hover:shadow-lg transition-all duration-200 px-6 py-3 text-xs font-semibold inline-flex items-center gap-2 cursor-pointer"
+                  >
+                    <span>{lang === 'en' ? 'Try Live Demo' : 'Демо горим турших'}</span>
+                    <ArrowRight
+                      className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-1"
+                      aria-hidden="true"
+                    />
+                  </button>
+                )}
               </div>
             </motion.div>
 
-            <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-12 gap-4 items-stretch">
+            {/* Баруун тал: Бодит хэмжээний харьцаатай Гар утас < Таблет < Зөөврийн компьютер */}
+            <div className="lg:col-span-8 flex flex-col sm:flex-row items-center sm:items-end justify-center lg:justify-end gap-5 sm:gap-3 xl:gap-4">
+              {/* 1. ГАР УТАС (Бодит хэмжээгээр хамгийн жижиг, нарийн босоо) */}
               <motion.div
-                whileHover={{ y: -8 }}
+                whileHover={{ y: -6 }}
                 transition={{ type: 'spring', stiffness: 320, damping: 22 }}
-                className="sm:col-span-5 rounded-[24px] border border-current/15 bg-[#161616] text-[#efece6] dark:bg-[#ffffff] dark:text-[#161616] p-5 flex flex-col justify-between gap-4"
+                className="w-[132px] sm:w-[98px] md:w-[108px] lg:w-[92px] xl:w-[112px] shrink-0 relative"
               >
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between text-[11px] opacity-70">
-                    <span>Утасны мэдэгдэл</span>
-                    <span className="font-mono-tabular">14:22</span>
-                  </div>
-                  <div>
-                    <div className="text-xs font-semibold text-[#ed5145]">Өндөр эрсдэл · 89%</div>
-                    <div className="mt-1 text-base font-semibold">CAM-02 · Гол тавиур</div>
-                    <p className="mt-1.5 text-xs opacity-75 leading-relaxed">
-                      Гарын байрлал болон хөдөлгөөний дараалалд хэвийн бус өөрчлөлт илэрсэн.
-                    </p>
+                <span
+                  aria-hidden="true"
+                  className="absolute -left-[2px] top-10 h-4 w-[2px] rounded-l bg-[#46443f]"
+                />
+                <span
+                  aria-hidden="true"
+                  className="absolute -left-[2px] top-15 h-5 w-[2px] rounded-l bg-[#46443f]"
+                />
+                <span
+                  aria-hidden="true"
+                  className="absolute -right-[2px] top-12 h-6 w-[2px] rounded-r bg-[#46443f]"
+                />
+
+                <div className="rounded-[22px] border border-[#3a3834] dark:border-[#3d3b38] bg-gradient-to-b from-[#292825] via-[#171715] to-[#0f0f0d] p-1 shadow-[0_24px_50px_-16px_rgba(0,0,0,0.72)] dark:shadow-[0_18px_40px_-16px_rgba(0,0,0,0.28)]">
+                  <div className="rounded-[17px] border border-[#2c2b28] dark:border-[#d7d3ca] bg-[#111110] dark:bg-[#ffffff] text-[#efece6] dark:text-[#161616] p-2 h-[212px] sm:h-[172px] md:h-[188px] lg:h-[164px] xl:h-[198px] flex flex-col justify-between overflow-hidden">
+                    <div className="flex items-center justify-between px-0.5 text-[7px] font-mono-tabular opacity-80">
+                      <span>14:22</span>
+                      <span
+                        aria-hidden="true"
+                        className="h-2.5 w-8 rounded-full bg-[#040503] dark:bg-[#161616] flex items-center justify-end px-0.5"
+                      >
+                        <span className="h-1 w-1 rounded-full bg-[#2b3b34] ring-1 ring-[#4f6d61]" />
+                      </span>
+                      <span>5G</span>
+                    </div>
+
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-[7.5px]">
+                        <span className="font-semibold tracking-wider uppercase opacity-70 truncate">
+                          {lang === 'en' ? 'Alert' : 'Мэдэгдэл'}
+                        </span>
+                        <span className="font-mono-tabular font-semibold text-[#ed5145] dark:text-[#ba3d2c]">
+                          89%
+                        </span>
+                      </div>
+
+                      <div className="relative aspect-[16/10] overflow-hidden rounded-[7px] bg-[#0d0e0c] border border-current/15">
+                        <SimulatedVideoCanvas
+                          cameraId="CAM-02"
+                          mode="live"
+                          isOnline
+                          hasAlert
+                          mlScore={0.89}
+                          className="h-full w-full"
+                        />
+                        <div
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/20"
+                        />
+                        <div className="absolute bottom-0.5 left-1 right-1 flex items-center justify-between text-[7px] font-mono-tabular text-[#efece6]">
+                          <span>CAM-02</span>
+                          <span className="text-[#ed5145]">
+                            {lang === 'en' ? 'High' : 'Өндөр'}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div>
+                        <div className="text-[8.5px] font-semibold truncate">
+                          {lang === 'en' ? 'Main Aisle' : 'Гол тавиур'}
+                        </div>
+                        <p className="mt-0.5 text-[7.5px] opacity-75 leading-tight line-clamp-2">
+                          {lang === 'en'
+                            ? 'Sudden grab.'
+                            : 'Гарын огцом хөдөлгөөн.'}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div
+                      aria-hidden="true"
+                      className="mx-auto h-0.5 w-9 rounded-full bg-current/25"
+                    />
                   </div>
                 </div>
-
-                <motion.button
-                  type="button"
-                  whileTap={{ scale: 0.92 }}
-                  whileHover={{ scale: 1.01 }}
-                  transition={{ type: 'spring', stiffness: 480, damping: 22 }}
-                  className="w-full rounded-full bg-[#efece6] text-[#161616] dark:bg-[#161616] dark:text-[#efece6] py-2.5 text-xs font-semibold cursor-pointer active:opacity-80"
-                >
-                  Бичлэг үзэх
-                </motion.button>
               </motion.div>
 
+              {/* 2. ТАБЛЕТ (Бодит хэмжээгээр дунд зэрэг — гар утаснаас том, зөөврийн компьютераас жижиг) */}
               <motion.div
-                whileHover={{ y: -8 }}
+                whileHover={{ y: -6 }}
                 transition={{ type: 'spring', stiffness: 320, damping: 22 }}
-                className="sm:col-span-7 rounded-[24px] border border-current/15 bg-[#161616] text-[#efece6] dark:bg-[#ffffff] dark:text-[#161616] p-5 flex flex-col justify-between gap-3.5"
+                className="w-[228px] sm:w-[178px] md:w-[196px] lg:w-[164px] xl:w-[206px] shrink-0"
               >
-                <div className="space-y-3.5">
-                  <div className="flex items-center justify-between border-b border-current/15 pb-3 text-xs">
-                    <span className="font-semibold">Ээлжийн менежерийн хяналт</span>
-                    <span className="font-mono-tabular opacity-70">INC-2026-114</span>
+                <div className="rounded-[18px] border border-[#3a3834] dark:border-[#3d3b38] bg-gradient-to-b from-[#272623] to-[#141412] p-1.5 shadow-[0_26px_55px_-18px_rgba(0,0,0,0.72)] dark:shadow-[0_20px_46px_-18px_rgba(0,0,0,0.28)]">
+                  <div className="mb-1 flex items-center justify-center">
+                    <span
+                      aria-hidden="true"
+                      className="h-1 w-1 rounded-full bg-[#363532] ring-1 ring-[#4b4944]"
+                    />
                   </div>
-                  <div className="space-y-2 text-xs">
-                    <div className="flex items-center gap-2">
-                      <Check className="h-3.5 w-3.5 text-[#5fb477]" aria-hidden="true" />
-                      <span>Нэвтэрч ороод RTSP / WebRTC камер бүртгэх</span>
+
+                  <div className="rounded-[12px] border border-[#2c2b28] dark:border-[#d7d3ca] bg-[#111110] dark:bg-[#ffffff] text-[#efece6] dark:text-[#161616] p-2.5 h-[242px] sm:h-[218px] md:h-[238px] lg:h-[208px] xl:h-[252px] flex flex-col justify-between gap-2 overflow-hidden">
+                    <div className="flex items-center justify-between gap-1 border-b border-current/15 pb-1.5 text-[9px]">
+                      <span className="font-semibold truncate">
+                        {lang === 'en' ? 'Shift Review' : 'Менежерийн хяналт'}
+                      </span>
+                      <span className="rounded border border-[#7a2e2b] bg-[#3a1615] text-[#f89b94] dark:border-[#f5c2c0] dark:bg-[#fdecec] dark:text-[#b42318] px-1.5 py-0.5 text-[7.5px] font-semibold whitespace-nowrap shrink-0">
+                        {lang === 'en' ? 'Review' : 'Шалгах'}
+                      </span>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <Check className="h-3.5 w-3.5 text-[#5fb477]" aria-hidden="true" />
-                      <span>-5с / +5с бичлэгийн цонх ба тэмдэглэл хадгалах</span>
+
+                    <div className="rounded-[9px] border border-current/15 bg-[#0a0b09] dark:bg-[#f7f5f0] p-2 space-y-1.5">
+                      <div className="flex items-center justify-between text-[8.5px] font-mono-tabular">
+                        <span className="opacity-80">INC-2026-114</span>
+                        <span className="text-[#ed5145] dark:text-[#ba3d2c] font-semibold">
+                          06.5s / 13s
+                        </span>
+                      </div>
+                      <div className="relative h-1.5 rounded-full bg-current/15 overflow-hidden">
+                        <div className="absolute inset-y-0 left-[38%] w-[24%] bg-[#ed5145]/45" />
+                        <div className="h-full w-1/2 rounded-full bg-[#a5efd9] dark:bg-[#161616]" />
+                      </div>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <Check className="h-3.5 w-3.5 text-[#5fb477]" aria-hidden="true" />
-                      <span>Нэг товшилтоор CSV тайлан экспортлох</span>
+
+                    <div className="space-y-1.5 text-[9px]">
+                      <div className="flex items-center gap-1.5">
+                        <Check className="h-3 w-3 text-[#5fb477] shrink-0" aria-hidden="true" />
+                        <span className="truncate">
+                          {lang === 'en'
+                            ? '±5s clip & staff notes'
+                            : 'Өмнөх 5 – дараах 5с бичлэг'}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <Check className="h-3 w-3 text-[#5fb477] shrink-0" aria-hidden="true" />
+                        <span className="truncate">
+                          {lang === 'en' ? 'Exportable CSV log' : 'Баталгаажсан CSV тайлан'}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between rounded-[8px] border border-current/10 bg-current/[0.04] px-2 py-1.5 text-[8.5px]">
+                        <span className="opacity-75 truncate">
+                          {lang === 'en' ? 'Confidence' : 'AI оноо'}
+                        </span>
+                        <span className="font-mono-tabular font-semibold text-[#ed5145] dark:text-[#ba3d2c]">
+                          89%
+                        </span>
+                      </div>
+                    </div>
+
+                    <div
+                      aria-hidden="true"
+                      className="mx-auto h-0.5 w-12 rounded-full bg-current/20"
+                    />
+                  </div>
+                </div>
+              </motion.div>
+
+              {/* 3. ЗӨӨВРИЙН КОМПЬЮТЕР (Бодит хэмжээгээр хамгийн том, өргөн 16:10 дэлгэц + суурь) */}
+              <motion.div
+                whileHover={{ y: -6 }}
+                transition={{ type: 'spring', stiffness: 320, damping: 22 }}
+                className="w-full max-w-[360px] sm:flex-1 sm:max-w-[390px] lg:max-w-[475px]"
+              >
+                <div className="rounded-t-[15px] rounded-b-[4px] border border-[#3a3834] dark:border-[#3d3b38] bg-gradient-to-b from-[#252421] to-[#141412] p-1.5 sm:p-2 shadow-[0_30px_65px_-18px_rgba(0,0,0,0.75)] dark:shadow-[0_24px_55px_-18px_rgba(0,0,0,0.28)]">
+                  <div className="mb-1 flex items-center justify-center">
+                    <span
+                      aria-hidden="true"
+                      className="h-1 w-1 rounded-full bg-[#363532] ring-1 ring-[#4b4944]"
+                    />
+                  </div>
+
+                  <div className="rounded-[10px] border border-[#2c2b28] dark:border-[#d7d3ca] bg-[#111110] dark:bg-[#ffffff] text-[#efece6] dark:text-[#161616] p-3 h-[218px] sm:h-[234px] md:h-[258px] lg:h-[228px] xl:h-[276px] flex flex-col justify-between gap-2.5 overflow-hidden">
+                    <div className="flex items-center justify-between border-b border-current/15 pb-1.5 text-[9.5px]">
+                      <span className="font-bold tracking-wider uppercase truncate">SENTINEL AI</span>
+                      <span className="font-mono-tabular text-[#5fb477] dark:text-[#237a4b] font-semibold whitespace-nowrap">
+                        {onlineCameraCount}/{cameras.length}{' '}
+                        {lang === 'en' ? 'Online' : 'Холбогдсон'}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-12 gap-2.5 flex-1 min-h-0">
+                      <div className="col-span-7 relative rounded-[9px] overflow-hidden bg-[#0d0e0c] border border-current/15">
+                        <SimulatedVideoCanvas
+                          cameraId="CAM-02"
+                          mode="live"
+                          isOnline
+                          hasAlert
+                          mlScore={liveHeroScore / 100}
+                          className="h-full w-full"
+                        />
+                        <div
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/20"
+                        />
+                        <div className="absolute bottom-2 left-2 right-2 flex items-center justify-between text-[8.5px] font-mono-tabular text-[#efece6]">
+                          <span>CAM-02</span>
+                          <span className="text-[#ed5145]">AI {liveHeroScore}%</span>
+                        </div>
+                      </div>
+
+                      <div className="col-span-5 flex flex-col justify-between gap-2">
+                        <div className="rounded-[9px] border border-[#7a2e2b] bg-[#2a1413] dark:border-[#f5c2c0] dark:bg-[#fef3f2] p-2.5 space-y-1">
+                          <div className="flex items-center justify-between text-[8.5px]">
+                            <span className="font-mono-tabular font-semibold truncate">INC-114</span>
+                            <span className="text-[#f89b94] dark:text-[#b42318] font-semibold">
+                              {lang === 'en' ? 'High' : 'Өндөр'}
+                            </span>
+                          </div>
+                          <div className="text-[9px] font-medium leading-tight truncate">
+                            {lang === 'en' ? 'Needs Review' : 'Шалгах шаардлагатай'}
+                          </div>
+                          <div className="text-[8px] font-mono-tabular opacity-75">
+                            {lang === 'en' ? 'Confidence 89%' : 'AI оноо 89%'}
+                          </div>
+                        </div>
+
+                        <div className="rounded-[9px] border border-current/15 bg-[#0a0b09] dark:bg-[#f7f5f0] p-2 text-[8.5px] space-y-0.5">
+                          <div className="flex justify-between font-semibold">
+                            <span>CAM-01</span>
+                            <span className="text-[#5fb477] dark:text-[#237a4b]">
+                              {lang === 'en' ? 'Normal' : 'Хэвийн'}
+                            </span>
+                          </div>
+                          <div className="opacity-65 font-mono-tabular truncate">
+                            1080p · 30 fps
+                          </div>
+                        </div>
+
+                        <div className="rounded-[9px] border border-current/15 bg-[#0a0b09] dark:bg-[#f7f5f0] p-2 text-[8.5px] space-y-0.5">
+                          <div className="flex justify-between font-semibold">
+                            <span>CAM-03</span>
+                            <span className="text-[#5fb477] dark:text-[#237a4b]">
+                              {lang === 'en' ? 'Normal' : 'Хэвийн'}
+                            </span>
+                          </div>
+                          <div className="opacity-65 font-mono-tabular truncate">
+                            720p · 25 fps
+                          </div>
+                        </div>
+                      </div>
                     </div>
                   </div>
                 </div>
-                <div className="pt-2 text-[11px] opacity-65">{ALERT_DISCLAIMER}</div>
+
+                <div
+                  aria-hidden="true"
+                  className="mx-auto -mt-px h-3.5 w-[106%] -ml-[3%] rounded-b-[14px] border-x border-b border-[#46443f] bg-gradient-to-b from-[#393733] via-[#252421] to-[#151412] shadow-[0_14px_28px_-10px_rgba(0,0,0,0.55)] flex flex-col items-center justify-between pb-1"
+                >
+                  <span className="h-1 w-14 rounded-b bg-[#121210]/95 border-x border-b border-[#3a3834]/80" />
+                  <span className="h-[1.5px] w-1/3 rounded-full bg-[#4a4843]/45" />
+                </div>
               </motion.div>
             </div>
           </div>
@@ -1009,28 +1395,42 @@ export const HomePage: React.FC<HomePageProps> = ({
           className="mx-auto max-w-[880px] px-5 sm:px-8"
         >
           <h2 className="text-[clamp(2rem,4.2vw,3.5rem)] font-medium tracking-[-0.045em] leading-[1.1] text-[#161616] dark:text-[#efece6] text-balance">
-            Ухаалаг хяналтыг өнөөдөр эхлүүл.
+            {lang === 'en' ? 'Start smarter loss prevention today.' : 'Ухаалаг хяналтыг өнөөдөр эхлүүл.'}
           </h2>
           <div className="mt-9 flex flex-col sm:flex-row items-center justify-center gap-4">
             <button
               type="button"
               onClick={() => onNavigate('monitoring')}
-              className="capital-glow-btn w-full sm:w-[240px] cursor-pointer"
+              className="group capital-glow-btn w-full sm:w-[240px] cursor-pointer"
             >
               <span className="capital-glow-ring" aria-hidden="true" />
-              <span className="capital-glow-inner bg-[#161616] text-[#efece6] dark:bg-[#efece6] dark:text-[#161616] px-6 py-4 text-sm font-semibold">
-                <span>{isSignedIn ? 'Хяналт нээх' : 'Демо горим турших'}</span>
-                <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span className="capital-glow-inner bg-[#161616] text-[#efece6] dark:bg-[#efece6] dark:text-[#161616] px-6 py-4 text-sm font-semibold transition-opacity duration-200 group-hover:opacity-95">
+                <span>
+                  {lang === 'en'
+                    ? isSignedIn
+                      ? 'Open Dashboard'
+                      : 'Try Live Demo'
+                    : isSignedIn
+                      ? 'Хяналт нээх'
+                      : 'Демо горим турших'}
+                </span>
+                <ArrowRight
+                  className="h-4 w-4 shrink-0 transition-transform duration-200 group-hover:translate-x-1"
+                  aria-hidden="true"
+                />
               </span>
             </button>
             {!isSignedIn && onOpenAuthModal && (
               <button
                 type="button"
                 onClick={onOpenAuthModal}
-                className="w-full sm:w-[240px] inline-flex items-center justify-center gap-2 rounded-full border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#161616] px-6 py-4 text-sm font-semibold text-[#161616] dark:text-[#efece6] hover:border-[#8e8c87] transition-colors cursor-pointer"
+                className="group w-full sm:w-[240px] inline-flex items-center justify-center gap-2 rounded-full border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#161616] hover:bg-[#ffffff] dark:hover:bg-[#1c1b19] hover:border-[#8e8c87] dark:hover:border-[#65635e] hover:-translate-y-0.5 hover:scale-[1.025] hover:shadow-[0_14px_30px_-10px_rgba(22,22,22,0.22)] dark:hover:shadow-[0_14px_30px_-10px_rgba(239,236,230,0.16)] active:scale-[0.985] px-6 py-4 text-sm font-semibold text-[#161616] dark:text-[#efece6] transition-all duration-200 cursor-pointer"
               >
-                <LogIn className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>Нэвтрэх</span>
+                <LogIn
+                  className="h-4 w-4 shrink-0 transition-transform duration-200 group-hover:translate-x-0.5"
+                  aria-hidden="true"
+                />
+                <span>{lang === 'en' ? 'Sign In' : 'Нэвтрэх'}</span>
               </button>
             )}
           </div>

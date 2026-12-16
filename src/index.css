@@ -83,15 +83,20 @@
   border-radius: 9999px;
   padding: 1px;
   overflow: hidden;
-  transition: transform 0.2s var(--cap-ease), box-shadow 0.2s var(--cap-ease);
+  transition: transform 0.22s var(--cap-ease), box-shadow 0.22s var(--cap-ease);
 }
 
 .capital-glow-btn:hover {
-  transform: translateY(-1px);
+  transform: translateY(-2px) scale(1.025);
+  box-shadow: 0 14px 30px -10px rgba(22, 22, 22, 0.35);
+}
+
+.dark .capital-glow-btn:hover {
+  box-shadow: 0 14px 30px -10px rgba(165, 239, 217, 0.28);
 }
 
 .capital-glow-btn:active {
-  transform: translateY(0px);
+  transform: translateY(0px) scale(0.985);
 }
 
 .capital-glow-ring {

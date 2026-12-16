@@ -1,10 +1,13 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { useRef } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BarChart3,
+  Bell,
   Camera,
   CheckCircle2,
+  Home,
   Moon,
   RefreshCw,
+  Settings,
   Smartphone,
   Square,
   Sun,
@@ -12,21 +15,15 @@ import {
   Wifi,
   WifiOff,
 } from 'lucide-react';
+import { useLang } from '../lib/i18n';
 import { getSignalHttpUrl, getSignalWsUrl } from '../lib/signalUrl';
 
 interface MobileCameraPageProps {
   initialCode?: string;
 }
 
-const MOBILE_NAV_LINKS = [
-  { key: 'home', label: 'Нүүр', href: '/?page=home' },
-  { key: 'monitoring', label: 'Хяналт', href: '/?page=monitoring' },
-  { key: 'alerts', label: 'Анхааруулга', href: '/?page=alerts' },
-  { key: 'reports', label: 'Тайлан', href: '/?page=reports' },
-  { key: 'settings', label: 'Тохиргоо', href: '/?page=settings' },
-];
-
 export const MobileCameraPage: React.FC<MobileCameraPageProps> = ({ initialCode = '' }) => {
+  const { lang, toggleLang } = useLang();
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
     if (typeof document !== 'undefined') {
       return document.documentElement.classList.contains('dark') ? 'dark' : 'light';
@@ -34,8 +31,46 @@ export const MobileCameraPage: React.FC<MobileCameraPageProps> = ({ initialCode 
     return 'dark';
   });
 
+  const navLinks = useMemo(
+    () => [
+      {
+        key: 'home',
+        label: lang === 'en' ? 'Home' : 'Нүүр',
+        href: '/?page=home',
+        icon: <Home className="w-5 h-5" />,
+      },
+      {
+        key: 'monitoring',
+        label: lang === 'en' ? 'Monitor' : 'Хяналт',
+        href: '/?page=monitoring',
+        icon: <Video className="w-5 h-5" />,
+      },
+      {
+        key: 'alerts',
+        label: lang === 'en' ? 'Alerts' : 'Анхааруулга',
+        href: '/?page=alerts',
+        icon: <Bell className="w-5 h-5" />,
+      },
+      {
+        key: 'reports',
+        label: lang === 'en' ? 'Reports' : 'Тайлан',
+        href: '/?page=reports',
+        icon: <BarChart3 className="w-5 h-5" />,
+      },
+      {
+        key: 'settings',
+        label: lang === 'en' ? 'Settings' : 'Тохиргоо',
+        href: '/?page=settings',
+        icon: <Settings className="w-5 h-5" />,
+      },
+    ],
+    [lang]
+  );
+
   const [code, setCode] = useState(() => initialCode.replace(/\D/g, '').slice(0, 6));
-  const [deviceName, setDeviceName] = useState('Утасны камер');
+  const [deviceName, setDeviceName] = useState(() =>
+    lang === 'en' ? 'Phone Camera' : 'Утасны камер'
+  );
   const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
   const [streaming, setStreaming] = useState(false);
   const [validatingCode, setValidatingCode] = useState(false);
@@ -168,7 +203,11 @@ export const MobileCameraPage: React.FC<MobileCameraPageProps> = ({ initialCode 
   const startStreaming = async (nextFacing: 'environment' | 'user' = facingMode) => {
     const cleanCode = code.replace(/\D/g, '').slice(0, 6);
     if (cleanCode.length !== 6) {
-      setErrorMsg('6 оронтой холболтын кодыг зөв оруулна уу.');
+      setErrorMsg(
+        lang === 'en'
+          ? 'Enter a valid 6-digit pairing code.'
+          : '6 оронтой холболтын кодыг зөв оруулна уу.'
+      );
       return;
     }
 
@@ -179,7 +218,11 @@ export const MobileCameraPage: React.FC<MobileCameraPageProps> = ({ initialCode 
       const resp = await fetch(getSignalHttpUrl(`/api/pairing/status?code=${cleanCode}`));
       if (!resp.ok) {
         setValidatingCode(false);
-        setErrorMsg('6 оронтой холболтын кодыг шалгахад алдаа гарлаа.');
+        setErrorMsg(
+          lang === 'en'
+            ? "Couldn't verify the 6-digit pairing code."
+            : '6 оронтой холболтын кодыг шалгахад алдаа гарлаа.'
+        );
         return;
       }
       const statusData = (await resp.json()) as {
@@ -189,14 +232,18 @@ export const MobileCameraPage: React.FC<MobileCameraPageProps> = ({ initialCode 
       if (!statusData.exists || !statusData.hasViewer) {
         setValidatingCode(false);
         setErrorMsg(
-          `«${cleanCode}» код компьютерийн дэлгэц дээрх идэвхтэй кодтой таарахгүй байна. Компьютер дээрх «Утас холбох» цонхны кодыг шалгаад дахин оруулна уу.`
+          lang === 'en'
+            ? `Code "${cleanCode}" doesn't match the active code on your desktop. Check the "Pair Phone Camera" window and try again.`
+            : `«${cleanCode}» код компьютерийн дэлгэц дээрх идэвхтэй кодтой таарахгүй байна. Компьютер дээрх «Утасны камер холбох» цонхны кодыг шалгаад дахин оруулна уу.`
         );
         return;
       }
     } catch {
       setValidatingCode(false);
       setErrorMsg(
-        'Сервертэй холбогдож 6 оронтой кодыг баталгаажуулж чадсангүй. Сүлжээ болон серверийг шалгана уу.'
+        lang === 'en'
+          ? 'Unable to reach the server to verify your code. Check your connection and try again.'
+          : 'Сервертэй холбогдож 6 оронтой кодыг баталгаажуулж чадсангүй. Сүлжээ болон серверийг шалгана уу.'
       );
       return;
     }
@@ -204,7 +251,9 @@ export const MobileCameraPage: React.FC<MobileCameraPageProps> = ({ initialCode 
 
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       setErrorMsg(
-        'Камер асаахын тулд HTTPS холболт болон орчин үеийн утасны хөтөч шаардлагатай.'
+        lang === 'en'
+          ? 'Camera streaming requires HTTPS and a modern mobile browser.'
+          : 'Камер асаахын тулд HTTPS холболт болон орчин үеийн утасны хөтөч шаардлагатай.'
       );
       return;
     }
@@ -240,7 +289,8 @@ export const MobileCameraPage: React.FC<MobileCameraPageProps> = ({ initialCode 
           JSON.stringify({
             type: 'phone:join',
             code: cleanCode,
-            deviceName: deviceName.trim() || 'Гар утасны камер',
+            deviceName:
+              deviceName.trim() || (lang === 'en' ? 'Phone Camera' : 'Гар утасны камер'),
           })
         );
       };
@@ -257,7 +307,9 @@ export const MobileCameraPage: React.FC<MobileCameraPageProps> = ({ initialCode 
           setErrorMsg(
             typeof msg.message === 'string' && msg.message
               ? msg.message
-              : '6 оронтой код веб дээрх идэвхтэй кодтой таарахгүй байна.'
+              : lang === 'en'
+                ? "That 6-digit code doesn't match any active pairing session."
+                : '6 оронтой код веб дээрх идэвхтэй кодтой таарахгүй байна.'
           );
           return;
         }
@@ -289,7 +341,11 @@ export const MobileCameraPage: React.FC<MobileCameraPageProps> = ({ initialCode 
 
       ws.onerror = () => {
         setWsConnected(false);
-        setErrorMsg('Сервертэй WebSocket холболт тогтоож чадсангүй.');
+        setErrorMsg(
+          lang === 'en'
+            ? 'Lost connection to the streaming server.'
+            : 'Сервертэй WebSocket холболт тогтоож чадсангүй.'
+        );
       };
 
       ws.onclose = () => {
@@ -326,11 +382,15 @@ export const MobileCameraPage: React.FC<MobileCameraPageProps> = ({ initialCode 
       const message = err instanceof Error ? err.message : '';
       if (/Permission|NotAllowed/i.test(message)) {
         setErrorMsg(
-          'Утасны камер ашиглах зөвшөөрөл татгалзсан байна. Хөтчийн тохиргооноос камер зөвшөөрнө үү.'
+          lang === 'en'
+            ? 'Camera access was blocked. Allow camera permissions in your browser settings to stream.'
+            : 'Утасны камер ашиглах зөвшөөрөл татгалзсан байна. Хөтчийн тохиргооноос камер зөвшөөрнө үү.'
         );
       } else {
         setErrorMsg(
-          'Утасны камер нээж чадсангүй. Өөр апп камер ашиглаагүй эсэхийг шалгана уу.'
+          lang === 'en'
+            ? "Couldn't open your phone camera. Close other apps using the camera and try again."
+            : 'Утасны камер нээж чадсангүй. Өөр апп камер ашиглаагүй эсэхийг шалгана уу.'
         );
       }
     }
@@ -357,10 +417,10 @@ export const MobileCameraPage: React.FC<MobileCameraPageProps> = ({ initialCode 
           </a>
 
           <nav
-            aria-label="Үндсэн цэс"
-            className="hidden md:flex items-center gap-5 text-sm font-medium"
+            aria-label={lang === 'en' ? 'Main menu' : 'Үндсэн цэс'}
+            className="hidden lg:flex items-center gap-6 text-sm font-medium"
           >
-            {MOBILE_NAV_LINKS.map((item) => (
+            {navLinks.map((item) => (
               <a
                 key={item.key}
                 href={item.href}
@@ -386,17 +446,40 @@ export const MobileCameraPage: React.FC<MobileCameraPageProps> = ({ initialCode 
               {wsConnected ? <Wifi className="w-3 h-3" /> : <WifiOff className="w-3 h-3" />}
               <span>
                 {peerState === 'live' && wsConnected
-                  ? 'Шууд дамжуулж байна'
+                  ? lang === 'en'
+                    ? 'Streaming Live'
+                    : 'Шууд дамжуулж байна'
                   : peerState === 'connecting'
-                    ? 'Холбогдож байна...'
-                    : 'Бэлэн'}
+                    ? lang === 'en'
+                      ? 'Connecting...'
+                      : 'Холбогдож байна...'
+                    : lang === 'en'
+                      ? 'Ready'
+                      : 'Бэлэн'}
               </span>
             </span>
 
             <button
               type="button"
+              onClick={toggleLang}
+              aria-label={lang === 'mn' ? 'Switch to English' : 'Монгол хэл рүү шилжих'}
+              className="inline-flex h-9 items-center justify-center rounded-full border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#161616] hover:border-[#8e8c87] px-2.5 text-[11px] font-bold tracking-wider text-[#161616] dark:text-[#efece6] transition-colors shrink-0 cursor-pointer"
+            >
+              {lang === 'mn' ? 'EN' : 'MN'}
+            </button>
+
+            <button
+              type="button"
               onClick={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
-              aria-label={theme === 'dark' ? 'Цайвар горим руу шилжих' : 'Харанхуй горим руу шилжих'}
+              aria-label={
+                lang === 'en'
+                  ? theme === 'dark'
+                    ? 'Switch to light mode'
+                    : 'Switch to dark mode'
+                  : theme === 'dark'
+                    ? 'Цайвар горим руу шилжих'
+                    : 'Харанхуй горим руу шилжих'
+              }
               className="p-2 rounded-full border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#161616] text-[#161616] dark:text-[#efece6] hover:border-[#8e8c87] transition-colors cursor-pointer"
             >
               {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
@@ -404,39 +487,57 @@ export const MobileCameraPage: React.FC<MobileCameraPageProps> = ({ initialCode 
           </div>
         </div>
 
-        {/* Гар утасны дэлгэц дээрх хялбар навигаци */}
-        <div className="md:hidden border-t border-[#e7e4de] dark:border-[#262523] px-4 py-2 flex items-center gap-4 overflow-x-auto text-xs font-medium">
-          {MOBILE_NAV_LINKS.map((item) => (
-            <a
-              key={item.key}
-              href={item.href}
-              className={`whitespace-nowrap shrink-0 ${
-                item.key === 'monitoring'
-                  ? 'text-[#161616] dark:text-[#efece6] font-semibold'
-                  : 'text-[#65635e] dark:text-[#8e8c87]'
-              }`}
-            >
-              {item.label}
-            </a>
-          ))}
-        </div>
+        {/* Гар утас ба таблет цэс (вебийн утасны хувилбартай ижил icon харагдац) */}
+        <nav
+          aria-label={lang === 'en' ? 'Mobile and tablet menu' : 'Гар утас болон таблетын цэс'}
+          className="lg:hidden border-t border-[#e7e4de] dark:border-[#262523] bg-[#efece6]/96 dark:bg-[#040503]/96"
+        >
+          <div className="mx-auto max-w-[1280px] px-2 sm:px-6 h-12 flex items-center justify-around gap-1">
+            {navLinks.map((item) => {
+              const active = item.key === 'monitoring';
+              return (
+                <a
+                  key={item.key}
+                  href={item.href}
+                  aria-label={item.label}
+                  aria-current={active ? 'page' : undefined}
+                  className={`relative flex items-center justify-center rounded-full px-3 py-1.5 sm:px-4 text-xs font-semibold transition-colors ${
+                    active
+                      ? 'text-[#161616] dark:text-[#efece6] bg-[#ffffff] dark:bg-[#1c1b19] border border-[#d7d3ca] dark:border-[#3d3b38] shadow-xs'
+                      : 'text-[#65635e] dark:text-[#8e8c87] hover:text-[#161616] dark:hover:text-[#efece6]'
+                  }`}
+                >
+                  <span className="flex sm:hidden relative items-center justify-center w-5 h-5">
+                    {item.icon}
+                  </span>
+                  <span className="hidden sm:inline-flex items-center whitespace-nowrap">
+                    {item.label}
+                  </span>
+                </a>
+              );
+            })}
+          </div>
+        </nav>
       </header>
 
       <main className="mx-auto w-full max-w-[560px] flex-1 px-4 sm:px-6 py-6 space-y-4">
         <div className="rounded-[20px] border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] p-4 space-y-3">
           <div className="flex items-center gap-2 text-sm font-semibold text-[#161616] dark:text-[#efece6]">
             <Smartphone className="w-4 h-4 text-[#237a4b] dark:text-[#a5efd9]" />
-            <span>Утасны камер шууд дамжуулагч</span>
+            <span>
+              {lang === 'en' ? 'Phone Camera Stream' : 'Утасны камер шууд дамжуулагч'}
+            </span>
           </div>
           <p className="text-xs text-[#65635e] dark:text-[#8e8c87] leading-relaxed">
-            Компьютерийн дэлгэц дээрх 6 оронтой кодыг баталгаажуулаад «Камер асааж дамжуулах»
-            товчийг дарна уу. Код таарахгүй бол камер асахгүй.
+            {lang === 'en'
+              ? 'Enter the 6-digit code from your desktop dashboard and tap "Start Streaming." The camera won\'t turn on unless the code matches.'
+              : 'Компьютерийн дэлгэц дээрх 6 оронтой кодыг баталгаажуулаад «Камер асааж дамжуулах» товчийг дарна уу. Код таарахгүй бол камер асахгүй.'}
           </p>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-[11px] text-[#65635e] dark:text-[#8e8c87] mb-1">
-                6 оронтой холболтын код
+                {lang === 'en' ? '6-digit pairing code' : '6 оронтой холболтын код'}
               </label>
               <input
                 type="text"
@@ -451,7 +552,7 @@ export const MobileCameraPage: React.FC<MobileCameraPageProps> = ({ initialCode 
             </div>
             <div>
               <label className="block text-[11px] text-[#65635e] dark:text-[#8e8c87] mb-1">
-                Төхөөрөмжийн нэр
+                {lang === 'en' ? 'Device name' : 'Төхөөрөмжийн нэр'}
               </label>
               <input
                 type="text"
@@ -477,16 +578,27 @@ export const MobileCameraPage: React.FC<MobileCameraPageProps> = ({ initialCode 
           {!streaming && (
             <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-6 space-y-2">
               <Camera className="w-8 h-8 text-[#bfbcb7]" />
-              <div className="text-xs font-medium text-[#efece6]">Камер идэвхжээгүй байна</div>
+              <div className="text-xs font-medium text-[#efece6]">
+                {lang === 'en' ? 'Camera is off' : 'Камер идэвхжээгүй байна'}
+              </div>
             </div>
           )}
           {streaming && (
             <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between text-[11px] font-mono-tabular bg-black/60 backdrop-blur-sm rounded-full px-3 py-1.5 text-[#efece6]">
               <span className="flex items-center gap-1.5 text-[#5fb477]">
                 <span className="w-2 h-2 rounded-full bg-[#ed5145] animate-pulse" />
-                LIVE · {facingMode === 'environment' ? 'Арын камер' : 'Урд камер'}
+                LIVE ·{' '}
+                {lang === 'en'
+                  ? facingMode === 'environment'
+                    ? 'Rear Camera'
+                    : 'Front Camera'
+                  : facingMode === 'environment'
+                    ? 'Арын камер'
+                    : 'Урд камер'}
               </span>
-              <span>{framesSent} кадр</span>
+              <span>
+                {framesSent} {lang === 'en' ? 'frames' : 'кадр'}
+              </span>
             </div>
           )}
         </div>
@@ -501,7 +613,9 @@ export const MobileCameraPage: React.FC<MobileCameraPageProps> = ({ initialCode 
           <div className="rounded-[14px] border border-[#237a4b]/35 dark:border-[#5fb477]/35 bg-[#237a4b]/10 dark:bg-[#5fb477]/10 px-4 py-2.5 text-xs text-[#237a4b] dark:text-[#5fb477] flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 shrink-0" />
             <span>
-              Компьютерийн хяналтын самбарт шууд холбогдлоо. Энэ цонхыг нээлттэй үлдээнэ үү.
+              {lang === 'en'
+                ? 'Streaming live to your dashboard. Keep this tab open.'
+                : 'Компьютерийн хяналтын самбарт шууд холбогдлоо. Энэ цонхыг нээлттэй үлдээнэ үү.'}
             </span>
           </div>
         )}
@@ -515,7 +629,15 @@ export const MobileCameraPage: React.FC<MobileCameraPageProps> = ({ initialCode 
               className="flex-1 rounded-full bg-[#161616] text-[#efece6] dark:bg-[#efece6] dark:text-[#161616] hover:opacity-90 disabled:opacity-60 py-3 px-5 text-xs font-semibold flex items-center justify-center gap-2 transition-opacity cursor-pointer"
             >
               <Video className="w-4 h-4" />
-              <span>{validatingCode ? 'Код шалгаж байна...' : 'Камер асааж дамжуулах'}</span>
+              <span>
+                {validatingCode
+                  ? lang === 'en'
+                    ? 'Verifying code...'
+                    : 'Код шалгаж байна...'
+                  : lang === 'en'
+                    ? 'Start Streaming'
+                    : 'Камер асааж дамжуулах'}
+              </span>
             </button>
           ) : (
             <button
@@ -524,7 +646,7 @@ export const MobileCameraPage: React.FC<MobileCameraPageProps> = ({ initialCode 
               className="flex-1 rounded-full bg-[#ed5145] text-white py-3 px-5 text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer"
             >
               <Square className="w-4 h-4" />
-              <span>Дамжуулалт зогсоох</span>
+              <span>{lang === 'en' ? 'Stop Streaming' : 'Дамжуулалт зогсоох'}</span>
             </button>
           )}
           <button
@@ -533,15 +655,15 @@ export const MobileCameraPage: React.FC<MobileCameraPageProps> = ({ initialCode 
             className="rounded-full border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#161616] hover:border-[#8e8c87] text-[#161616] dark:text-[#efece6] py-3 px-4 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
           >
             <RefreshCw className="w-3.5 h-3.5" />
-            <span>Камер солих</span>
+            <span>{lang === 'en' ? 'Flip Camera' : 'Камер солих'}</span>
           </button>
         </div>
       </main>
 
       <footer className="mx-auto w-full max-w-[560px] px-4 sm:px-6 py-4 border-t border-[#d7d3ca] dark:border-[#262523] flex items-center justify-between text-[11px] text-[#65635e] dark:text-[#8e8c87]">
-        <span>WebRTC + WebSocket шууд суваг</span>
+        <span>{lang === 'en' ? 'WebRTC + WebSocket live feed' : 'WebRTC + WebSocket шууд суваг'}</span>
         <a href="/" className="text-[#161616] dark:text-[#efece6] underline">
-          Хяналтын самбар нээх
+          {lang === 'en' ? 'Go to Dashboard' : 'Хяналтын самбар нээх'}
         </a>
       </footer>
     </div>

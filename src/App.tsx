@@ -8,6 +8,7 @@ import {
   Moon,
   Plus,
   Settings,
+  Smartphone,
   Sun,
   User as UserIcon,
   Video,
@@ -15,7 +16,6 @@ import {
 import { motion, useScroll } from 'motion/react';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import {
-  ALERT_DISCLAIMER,
   AlertItem,
   CameraItem,
   INITIAL_ALERTS,
@@ -28,6 +28,7 @@ import {
   createSimulatedAlert,
   formatNowTimestamp,
 } from './data/mockData';
+import { LanguageProvider, trDisclaimer, useLang } from './lib/i18n';
 import {
   auth,
   AuthActionResult,
@@ -59,30 +60,27 @@ import { ReportsView } from './components/ReportsView';
 import { SettingsView } from './components/SettingsView';
 import { VideoUploadModal } from './components/VideoUploadModal';
 
-// Дээд цэсний үндсэн хуудсууд
-const NAV_ITEMS: { key: PageKey; label: string; icon: React.ReactNode }[] = [
-  { key: 'home', label: 'Нүүр', icon: <Home className="w-5 h-5" /> },
-  { key: 'monitoring', label: 'Хяналт', icon: <Video className="w-5 h-5" /> },
-  { key: 'alerts', label: 'Анхааруулга', icon: <Bell className="w-5 h-5" /> },
-  { key: 'reports', label: 'Тайлан', icon: <BarChart3 className="w-5 h-5" /> },
-  { key: 'settings', label: 'Тохиргоо', icon: <Settings className="w-5 h-5" /> },
-];
-
 export default function App() {
   // Хэрэв утасны хөтөч `/mobile?code=123456` хаягаар орвол шууд утасны камер дамжуулагч нээнэ
-  if (
+  const isMobileRoute =
     typeof window !== 'undefined' &&
     (window.location.pathname === '/mobile' ||
-      new URLSearchParams(window.location.search).get('mobile') === '1')
-  ) {
-    const code = new URLSearchParams(window.location.search).get('code') || '';
-    return <MobileCameraPage initialCode={code} />;
-  }
+      new URLSearchParams(window.location.search).get('mobile') === '1');
+  const code =
+    typeof window !== 'undefined'
+      ? new URLSearchParams(window.location.search).get('code') || ''
+      : '';
 
-  return <SentinelDashboardApp />;
+  return (
+    <LanguageProvider>
+      {isMobileRoute ? <MobileCameraPage initialCode={code} /> : <SentinelDashboardApp />}
+    </LanguageProvider>
+  );
 }
 
 function SentinelDashboardApp() {
+  const { lang, toggleLang } = useLang();
+
   // 1. Харагдах горим (Dark / Light)
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
     if (typeof document !== 'undefined') {
@@ -280,9 +278,20 @@ function SentinelDashboardApp() {
     livePhoneTimeline,
   ]);
 
+  const navItems = useMemo<{ key: PageKey; label: string; icon: React.ReactNode }[]>(
+    () => [
+      { key: 'home', label: lang === 'mn' ? 'Нүүр' : 'Home', icon: <Home className="w-5 h-5" /> },
+      { key: 'monitoring', label: lang === 'mn' ? 'Хяналт' : 'Monitor', icon: <Video className="w-5 h-5" /> },
+      { key: 'alerts', label: lang === 'mn' ? 'Анхааруулга' : 'Alerts', icon: <Bell className="w-5 h-5" /> },
+      { key: 'reports', label: lang === 'mn' ? 'Тайлан' : 'Reports', icon: <BarChart3 className="w-5 h-5" /> },
+      { key: 'settings', label: lang === 'mn' ? 'Тохиргоо' : 'Settings', icon: <Settings className="w-5 h-5" /> },
+    ],
+    [lang]
+  );
+
   const visibleNavItems = useMemo(
-    () => (user ? NAV_ITEMS.filter((item) => item.key !== 'home') : NAV_ITEMS),
-    [user]
+    () => (user ? navItems.filter((item) => item.key !== 'home') : navItems),
+    [user, navItems]
   );
 
   // Анхааруулгын жагсаалтыг нэгтгэж эрэмбэлэх (Шалгах шаардлагатай -> Шинэ огноо)
@@ -603,36 +612,60 @@ function SentinelDashboardApp() {
       setSelectedCameraId(cleanCamId);
       return {
         ok: true,
-        msg: `${cleanCamId} — ${cleanLoc} демо горимд нэмэгдлээ (хадгалах бол нэвтэрнэ үү).`,
+        msg:
+          lang === 'mn'
+            ? `${cleanCamId} — ${cleanLoc} демо горимд нэмэгдлээ (хадгалах бол нэвтэрнэ үү).`
+            : `${cleanCamId} — ${cleanLoc} added to demo mode (sign in to save).`,
       };
     }
 
     try {
       const createdId = await registerCameraInDb(user.uid, input);
       setSelectedCameraId(createdId);
-      return { ok: true, msg: `${createdId} — ${cleanLoc} амжилттай бүртгэгдлээ.` };
+      return {
+        ok: true,
+        msg:
+          lang === 'mn'
+            ? `${createdId} — ${cleanLoc} амжилттай бүртгэгдлээ.`
+            : `${createdId} — ${cleanLoc} added.`,
+      };
     } catch (err) {
       console.error('Register camera failed:', err);
       const raw = err instanceof Error ? err.message : String(err);
       if (/permission|insufficient/i.test(raw)) {
         return {
           ok: false,
-          msg: 'Firestore хандах эрх хүрэлцэхгүй байна. Дахин нэвтэрч оролдоно уу.',
+          msg:
+            lang === 'mn'
+              ? 'Firestore хандах эрх хүрэлцэхгүй байна. Дахин нэвтэрч оролдоно уу.'
+              : 'Missing database permissions. Please sign in again.',
         };
       }
       if (/quota|resource-exhausted/i.test(raw)) {
         return {
           ok: false,
-          msg: 'Firestore өдрийн бичих квот хэтэрсэн байна (маргааш шинэчлэгдэнэ).',
+          msg:
+            lang === 'mn'
+              ? 'Firestore өдрийн бичих квот хэтэрсэн байна (маргааш шинэчлэгдэнэ).'
+              : 'Daily write limit reached. Quota resets tomorrow.',
         };
       }
       if (/offline|unavailable|network|timeout/i.test(raw)) {
         return {
           ok: false,
-          msg: 'Интернэт эсвэл Firebase сервертэй холбогдож чадсангүй. Сүлжээгээ шалгаад дахин оролдоно уу.',
+          msg:
+            lang === 'mn'
+              ? 'Интернэт эсвэл Firebase сервертэй холбогдож чадсангүй. Сүлжээгээ шалгаад дахин оролдоно уу.'
+              : 'Unable to reach the server. Check your connection and try again.',
         };
       }
-      return { ok: false, msg: 'Камер бүртгэх үед алдаа гарлаа. Дахин оролдоно уу.' };
+      return {
+        ok: false,
+        msg:
+          lang === 'mn'
+            ? 'Камер бүртгэх үед алдаа гарлаа. Дахин оролдоно уу.'
+            : "Couldn't add camera. Please try again.",
+      };
     }
   };
 
@@ -794,11 +827,20 @@ function SentinelDashboardApp() {
         if (!resp.ok) {
           return {
             ok: false,
-            msg: `POST /api/alerts/${alertId}/review HTTP алдаа: ${resp.status}`,
+            msg:
+              lang === 'mn'
+                ? `POST /api/alerts/${alertId}/review HTTP алдаа: ${resp.status}`
+                : `Failed to save review (HTTP ${resp.status})`,
           };
         }
       } catch {
-        return { ok: false, msg: `Сервертэй холбогдож чадсангүй (${clean}).` };
+        return {
+          ok: false,
+          msg:
+            lang === 'mn'
+              ? `Сервертэй холбогдож чадсангүй (${clean}).`
+              : `Could not reach backend at ${clean}.`,
+        };
       }
     }
 
@@ -827,7 +869,13 @@ function SentinelDashboardApp() {
     if (user) setUserSessionAlerts(applyUpdate);
     else setBaseAlerts(applyUpdate);
 
-    return { ok: true, msg: `${alertId} шалгалт хадгалагдлаа (${reviewedAt}).` };
+    return {
+      ok: true,
+      msg:
+        lang === 'mn'
+          ? `${alertId} шалгалт хадгалагдлаа (${reviewedAt}).`
+          : `Saved review for ${alertId} at ${reviewedAt}.`,
+    };
   };
 
   const handleCheckBackendHealth = async (urlToCheck: string) => {
@@ -835,14 +883,29 @@ function SentinelDashboardApp() {
     try {
       const resp = await fetch(`${clean}/api/statistics`);
       if (resp.ok) {
-        setSettingsFeedback({ ok: true, msg: `Серверийн холболт амжилттай (${resp.status})` });
+        setSettingsFeedback({
+          ok: true,
+          msg:
+            lang === 'mn'
+              ? `Серверийн холболт амжилттай (${resp.status})`
+              : `Backend connected (${resp.status} OK)`,
+        });
       } else {
-        setSettingsFeedback({ ok: false, msg: `HTTP алдаа буцаалаа: ${resp.status}` });
+        setSettingsFeedback({
+          ok: false,
+          msg:
+            lang === 'mn'
+              ? `HTTP алдаа буцаалаа: ${resp.status}`
+              : `Backend returned HTTP ${resp.status}`,
+        });
       }
     } catch {
       setSettingsFeedback({
         ok: false,
-        msg: `Холбогдож чадсангүй: ${clean}/api/statistics хаяг дээр FastAPI сервер ажиллаагүй байна.`,
+        msg:
+          lang === 'mn'
+            ? `Холбогдож чадсангүй: ${clean}/api/statistics хаяг дээр FastAPI сервер ажиллаагүй байна.`
+            : `Connection failed: FastAPI server is unreachable at ${clean}/api/statistics.`,
       });
     }
   };
@@ -895,7 +958,7 @@ function SentinelDashboardApp() {
           </button>
 
           <nav
-            aria-label="Үндсэн цэс"
+            aria-label={lang === 'mn' ? 'Үндсэн цэс' : 'Main navigation'}
             className="hidden lg:flex items-center gap-6 text-sm font-medium"
           >
             {visibleNavItems.map((item) => {
@@ -933,8 +996,25 @@ function SentinelDashboardApp() {
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
+              onClick={toggleLang}
+              aria-label={lang === 'mn' ? 'Switch to English' : 'Монгол хэл рүү шилжих'}
+              className="inline-flex h-9 items-center justify-center rounded-full border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#161616] hover:border-[#8e8c87] px-2.5 text-[11px] font-bold tracking-wider text-[#161616] dark:text-[#efece6] transition-colors shrink-0 cursor-pointer"
+            >
+              {lang === 'mn' ? 'EN' : 'MN'}
+            </button>
+
+            <button
+              type="button"
               onClick={toggleTheme}
-              aria-label={theme === 'dark' ? 'Цайвар горим руу шилжих' : 'Харанхуй горим руу шилжих'}
+              aria-label={
+                lang === 'mn'
+                  ? theme === 'dark'
+                    ? 'Цайвар горим руу шилжих'
+                    : 'Харанхуй горим руу шилжих'
+                  : theme === 'dark'
+                    ? 'Switch to light mode'
+                    : 'Switch to dark mode'
+              }
               aria-pressed={theme === 'dark'}
               className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#161616] hover:border-[#8e8c87] text-[#161616] dark:text-[#efece6] transition-colors shrink-0 cursor-pointer"
             >
@@ -946,20 +1026,35 @@ function SentinelDashboardApp() {
             </button>
 
             {user && (
-              <button
-                type="button"
-                onClick={() => {
-                  setActivePopupAlertId(null);
-                  setOpenRegisterDialog(true);
-                }}
-                className="capital-glow-btn inline-flex cursor-pointer"
-              >
-                <span className="capital-glow-ring" aria-hidden="true" />
-                <span className="capital-glow-inner bg-[#161616] text-[#efece6] dark:bg-[#efece6] dark:text-[#161616] px-3 sm:px-4 py-2 text-xs font-semibold whitespace-nowrap">
-                  <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span className="hidden sm:inline">Камер бүртгэх</span>
-                </span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={openPhoneConnect}
+                  aria-label={lang === 'mn' ? 'Утасны камер холбох' : 'Pair Phone Camera'}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#161616] hover:border-[#8e8c87] px-2.5 sm:px-3.5 py-2 text-xs font-semibold text-[#161616] dark:text-[#efece6] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <Smartphone className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span className="hidden md:inline">
+                    {lang === 'mn' ? 'Утасны камер холбох' : 'Pair Phone Camera'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActivePopupAlertId(null);
+                    setOpenRegisterDialog(true);
+                  }}
+                  className="capital-glow-btn inline-flex cursor-pointer"
+                >
+                  <span className="capital-glow-ring" aria-hidden="true" />
+                  <span className="capital-glow-inner bg-[#161616] text-[#efece6] dark:bg-[#efece6] dark:text-[#161616] px-3 sm:px-4 py-2 text-xs font-semibold whitespace-nowrap">
+                    <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span className="hidden sm:inline">
+                      {lang === 'mn' ? 'Камер бүртгэх' : 'Add Camera'}
+                    </span>
+                  </span>
+                </button>
+              </>
             )}
 
             {user ? (
@@ -971,8 +1066,8 @@ function SentinelDashboardApp() {
                 <button
                   type="button"
                   onClick={handleSignOut}
-                  aria-label="Гарах"
-                  title="Гарах"
+                  aria-label={lang === 'mn' ? 'Гарах' : 'Sign Out'}
+                  title={lang === 'mn' ? 'Гарах' : 'Sign Out'}
                   className="p-1 rounded-full text-[#65635e] dark:text-[#8e8c87] hover:text-[#ba3d2c] dark:hover:text-[#ed5145] cursor-pointer"
                 >
                   <LogOut className="w-3.5 h-3.5" />
@@ -982,10 +1077,13 @@ function SentinelDashboardApp() {
               <button
                 type="button"
                 onClick={() => handleOpenAuth('login')}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#161616] hover:border-[#8e8c87] px-3 sm:px-3.5 py-2 text-xs font-semibold text-[#161616] dark:text-[#efece6] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="group inline-flex items-center gap-1.5 rounded-full border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#161616] hover:bg-[#ffffff] dark:hover:bg-[#1c1b19] hover:border-[#8e8c87] dark:hover:border-[#65635e] hover:-translate-y-0.5 hover:shadow-md active:translate-y-0 px-3 sm:px-3.5 py-2 text-xs font-semibold text-[#161616] dark:text-[#efece6] transition-all duration-200 whitespace-nowrap shrink-0 cursor-pointer"
               >
-                <LogIn className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Нэвтрэх</span>
+                <LogIn
+                  className="w-3.5 h-3.5 transition-transform duration-200 group-hover:translate-x-0.5"
+                  aria-hidden="true"
+                />
+                <span>{lang === 'mn' ? 'Нэвтрэх' : 'Sign In'}</span>
               </button>
             )}
           </div>
@@ -993,7 +1091,7 @@ function SentinelDashboardApp() {
 
         {/* Гар утас ба таблет цэс */}
         <nav
-          aria-label="Гар утас болон таблетын цэс"
+          aria-label={lang === 'mn' ? 'Гар утас болон таблетын цэс' : 'Mobile and tablet navigation'}
           className="lg:hidden border-t border-[#e7e4de] dark:border-[#262523] bg-[#efece6]/96 dark:bg-[#040503]/96"
         >
           <div className="mx-auto max-w-[1280px] px-2 sm:px-6 h-12 flex items-center justify-around gap-1">
@@ -1141,14 +1239,16 @@ function SentinelDashboardApp() {
             <div className="flex flex-wrap justify-between items-end gap-2 pb-4 border-b border-[#d7d3ca] dark:border-[#262523]">
               <div>
                 <div className="text-xs font-semibold uppercase tracking-[0.14em] text-[#65635e] dark:text-[#8e8c87]">
-                  Статистик ба экспорт
+                  {lang === 'mn' ? 'Статистик ба татаж авах' : 'Analytics & Exports'}
                 </div>
                 <h1 className="mt-1.5 text-2xl sm:text-3xl font-medium tracking-[-0.04em] text-[#161616] dark:text-[#efece6]">
-                  Тайлан ба статистик
+                  {lang === 'mn' ? 'Тайлан ба статистик' : 'Reports & Analytics'}
                 </h1>
               </div>
               <span className="text-xs text-[#65635e] dark:text-[#8e8c87]">
-                Огнооны хүрээгээр шүүсэн нэгдсэн статистик, график болон CSV экспорт
+                {lang === 'mn'
+                  ? 'Огнооны хүрээгээр шүүсэн нэгдсэн статистик, график болон CSV татаж авах'
+                  : 'Filter incidents by date range, track trends, and export CSV logs'}
               </span>
             </div>
             <ReportsView alerts={alerts} />
@@ -1158,6 +1258,7 @@ function SentinelDashboardApp() {
         {currentPage === 'settings' && (
           <SettingsView
             theme={theme}
+            isSignedIn={Boolean(user)}
             dataMode={dataMode}
             apiBaseUrl={apiBaseUrl}
             cameras={cameras}
@@ -1165,7 +1266,10 @@ function SentinelDashboardApp() {
             onToggleTheme={toggleTheme}
             onSelectMockMode={() => {
               setDataMode('mock');
-              setSettingsFeedback({ ok: true, msg: 'Демо горим идэвхжлээ.' });
+              setSettingsFeedback({
+                ok: true,
+                msg: lang === 'mn' ? 'Демо горим идэвхжлээ.' : 'Demo mode enabled.',
+              });
             }}
             onSelectApiMode={() => setDataMode('api')}
             onApiBaseUrlChange={setApiBaseUrl}
@@ -1178,9 +1282,16 @@ function SentinelDashboardApp() {
               setSelectedAlertId('INC-2026-114');
               setSeenPopupAlertIds([]);
               setActivePopupAlertId(null);
-              setSettingsFeedback({ ok: true, msg: 'Демо өгөгдөл анхны байдалд сэргээгдлээ.' });
+              setSettingsFeedback({
+                ok: true,
+                msg:
+                  lang === 'mn'
+                    ? 'Демо өгөгдөл анхны байдалд сэргээгдлээ.'
+                    : 'Demo data has been reset.',
+              });
             }}
             onOpenRegister={() => setOpenRegisterDialog(true)}
+            onOpenPhoneDialog={openPhoneConnect}
             onUpdateCameraLocation={(cam, loc) => {
               if (cam.isRegistered && cam.docId) {
                 void updateCameraInDb(cam.docId, cam.camera_id, {
@@ -1245,46 +1356,52 @@ function SentinelDashboardApp() {
                 SENTINEL AI
               </div>
               <p className="max-w-[38ch] text-xs leading-relaxed text-[#65635e] dark:text-[#8e8c87]">
-                PoseLift өгөгдөлд суурилсан хүний хөдөлгөөний хэв маягийн ухаалаг хяналтын систем.
+                {lang === 'mn'
+                  ? 'PoseLift өгөгдөлд суурилсан хүний хөдөлгөөний хэв маягийн ухаалаг хяналтын систем.'
+                  : 'AI-powered shoplifting detection and loss-prevention analytics built on PoseLift.'}
               </p>
             </div>
 
             <div className="md:col-span-3 space-y-2 text-xs">
-              <p className="font-semibold text-[#161616] dark:text-[#efece6]">Систем</p>
+              <p className="font-semibold text-[#161616] dark:text-[#efece6]">
+                {lang === 'mn' ? 'Систем' : 'Workspace'}
+              </p>
               <div className="flex flex-col gap-1.5 text-[#65635e] dark:text-[#8e8c87]">
                 <button
                   type="button"
                   onClick={() => setCurrentPage('monitoring')}
                   className="text-left hover:text-[#161616] dark:hover:text-[#efece6] cursor-pointer"
                 >
-                  Камерын хяналт
+                  {lang === 'mn' ? 'Камерын хяналт' : 'Live Monitoring'}
                 </button>
                 <button
                   type="button"
                   onClick={() => setCurrentPage('alerts')}
                   className="text-left hover:text-[#161616] dark:hover:text-[#efece6] cursor-pointer"
                 >
-                  Анхааруулга
+                  {lang === 'mn' ? 'Анхааруулга' : 'Alerts'}
                 </button>
                 <button
                   type="button"
                   onClick={() => setCurrentPage('incident_details')}
                   className="text-left hover:text-[#161616] dark:hover:text-[#efece6] cursor-pointer"
                 >
-                  Үйл явдлын түүх
+                  {lang === 'mn' ? 'Үйл явдлын түүх' : 'Incident Log'}
                 </button>
                 <button
                   type="button"
                   onClick={() => setCurrentPage('reports')}
                   className="text-left hover:text-[#161616] dark:hover:text-[#efece6] cursor-pointer"
                 >
-                  Тайлан
+                  {lang === 'mn' ? 'Тайлан' : 'Reports'}
                 </button>
               </div>
             </div>
 
             <div className="md:col-span-3 space-y-2 text-xs">
-              <p className="font-semibold text-[#161616] dark:text-[#efece6]">Платформ</p>
+              <p className="font-semibold text-[#161616] dark:text-[#efece6]">
+                {lang === 'mn' ? 'Платформ' : 'Tools'}
+              </p>
               <div className="flex flex-col gap-1.5 text-[#65635e] dark:text-[#8e8c87]">
                 {!user && (
                   <button
@@ -1292,7 +1409,7 @@ function SentinelDashboardApp() {
                     onClick={() => setCurrentPage('home')}
                     className="text-left hover:text-[#161616] dark:hover:text-[#efece6] cursor-pointer"
                   >
-                    Нүүр хуудас
+                    {lang === 'mn' ? 'Нүүр хуудас' : 'Home'}
                   </button>
                 )}
                 <button
@@ -1300,30 +1417,32 @@ function SentinelDashboardApp() {
                   onClick={() => setOpenUploadDialog(true)}
                   className="text-left hover:text-[#161616] dark:hover:text-[#efece6] cursor-pointer"
                 >
-                  Бичлэг шалгах (ML)
+                  {lang === 'mn' ? 'Бичлэг шалгах (ML)' : 'Analyze Video'}
                 </button>
                 {user && (
-                  <button
-                    type="button"
-                    onClick={() => setOpenRegisterDialog(true)}
-                    className="text-left hover:text-[#161616] dark:hover:text-[#efece6] cursor-pointer"
-                  >
-                    Камер бүртгэх
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setOpenRegisterDialog(true)}
+                      className="text-left hover:text-[#161616] dark:hover:text-[#efece6] cursor-pointer"
+                    >
+                      {lang === 'mn' ? 'Камер бүртгэх' : 'Add Camera'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={openPhoneConnect}
+                      className="text-left hover:text-[#161616] dark:hover:text-[#efece6] cursor-pointer"
+                    >
+                      {lang === 'mn' ? 'Утасны камер холбох' : 'Pair Phone Camera'}
+                    </button>
+                  </>
                 )}
-                <button
-                  type="button"
-                  onClick={openPhoneConnect}
-                  className="text-left hover:text-[#161616] dark:hover:text-[#efece6] cursor-pointer"
-                >
-                  Утасны камер холбох
-                </button>
                 <button
                   type="button"
                   onClick={() => setCurrentPage('settings')}
                   className="text-left hover:text-[#161616] dark:hover:text-[#efece6] cursor-pointer"
                 >
-                  Тохиргоо
+                  {lang === 'mn' ? 'Тохиргоо' : 'Settings'}
                 </button>
               </div>
             </div>
@@ -1331,7 +1450,7 @@ function SentinelDashboardApp() {
 
           <div className="mt-10 pt-5 border-t border-[#d7d3ca] dark:border-[#262523] flex flex-wrap items-center justify-between gap-3 text-[11px] text-[#65635e] dark:text-[#8e8c87]">
             <span>© 2026 SENTINEL AI</span>
-            <p>{ALERT_DISCLAIMER}</p>
+            <p>{trDisclaimer(lang)}</p>
           </div>
         </div>
       </footer>

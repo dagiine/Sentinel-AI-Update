@@ -1,16 +1,19 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Download } from 'lucide-react';
 import { AlertItem } from '../data/mockData';
+import { Lang, trReviewStatus, trRisk, trText, useLang } from '../lib/i18n';
 
 const WEEKDAY_MN = ['Ням', 'Дав', 'Мяг', 'Лха', 'Пүр', 'Баа', 'Бям'];
+const WEEKDAY_EN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-function getWeekdayMn(dateStr: string): string {
+function getWeekdayLabel(dateStr: string, lang: Lang): string {
   const parsed = new Date(`${dateStr}T00:00:00`);
   if (Number.isNaN(parsed.getTime())) return '';
-  return WEEKDAY_MN[parsed.getDay()] ?? '';
+  return (lang === 'en' ? WEEKDAY_EN : WEEKDAY_MN)[parsed.getDay()] ?? '';
 }
 
 export const ReportsView: React.FC<{ alerts: AlertItem[] }> = ({ alerts }) => {
+  const { lang } = useLang();
   const dates = useMemo(() => {
     const sorted = [...alerts]
       .map((a) => a.timestamp.slice(0, 10))
@@ -74,7 +77,7 @@ export const ReportsView: React.FC<{ alerts: AlertItem[] }> = ({ alerts }) => {
       if (!map.has(d)) {
         map.set(d, {
           date: d,
-          weekday: getWeekdayMn(d),
+          weekday: getWeekdayLabel(d, lang),
           high: 0,
           med: 0,
           low: 0,
@@ -92,7 +95,7 @@ export const ReportsView: React.FC<{ alerts: AlertItem[] }> = ({ alerts }) => {
       if (a.review_status === 'Буруу анхааруулга') row.falseCount += 1;
     });
     return Array.from(map.values()).sort((a, b) => a.date.localeCompare(b.date));
-  }, [filtered]);
+  }, [filtered, lang]);
 
   const weeklyBuckets = useMemo(() => dailyBuckets.slice(-7), [dailyBuckets]);
   const maxDaily = Math.max(1, ...dailyBuckets.map((b) => b.total));
@@ -109,29 +112,42 @@ export const ReportsView: React.FC<{ alerts: AlertItem[] }> = ({ alerts }) => {
   }, [weeklyBuckets]);
 
   const handleDownloadCsv = () => {
-    const headers = [
-      'ID',
-      'Огноо цаг',
-      'Камер',
-      'Байршил',
-      'PoseLift AI оноо',
-      'Эрсдэл',
-      'Шалгалтын төлөв',
-      'Хөдөлгөөний товч',
-      'Ажилтны тэмдэглэл',
-    ];
+    const headers =
+      lang === 'en'
+        ? [
+            'Incident ID',
+            'Timestamp',
+            'Camera',
+            'Zone',
+            'Confidence',
+            'Risk Level',
+            'Status',
+            'Behavior Summary',
+            'Staff Notes',
+          ]
+        : [
+            'ID',
+            'Огноо цаг',
+            'Камер',
+            'Байршил',
+            'PoseLift AI оноо',
+            'Эрсдэл',
+            'Шалгалтын төлөв',
+            'Хөдөлгөөний товч',
+            'Ажилтны тэмдэглэл',
+          ];
     const esc = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
     const rows = filtered.map((a) =>
       [
         a.alert_id,
         a.timestamp,
         a.camera_id,
-        a.camera_location,
+        trText(a.camera_location, lang),
         a.ml_score,
-        a.risk_level,
-        a.review_status,
-        a.movement_summary,
-        a.employee_notes,
+        trRisk(a.risk_level, lang, false),
+        trReviewStatus(a.review_status, lang),
+        trText(a.movement_summary, lang),
+        trText(a.employee_notes, lang),
       ]
         .map(esc)
         .join(',')
@@ -151,7 +167,7 @@ export const ReportsView: React.FC<{ alerts: AlertItem[] }> = ({ alerts }) => {
       <div className="rounded-[20px] border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] p-4 grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
         <div>
           <label className="block text-xs font-medium text-[#65635e] dark:text-[#8e8c87] mb-1.5">
-            Эхлэх огноо
+            {lang === 'en' ? 'Start date' : 'Эхлэх огноо'}
           </label>
           <input
             type="date"
@@ -164,7 +180,7 @@ export const ReportsView: React.FC<{ alerts: AlertItem[] }> = ({ alerts }) => {
         </div>
         <div>
           <label className="block text-xs font-medium text-[#65635e] dark:text-[#8e8c87] mb-1.5">
-            Дуусах огноо
+            {lang === 'en' ? 'End date' : 'Дуусах огноо'}
           </label>
           <input
             type="date"
@@ -182,16 +198,32 @@ export const ReportsView: React.FC<{ alerts: AlertItem[] }> = ({ alerts }) => {
           className="rounded-full bg-[#161616] text-[#efece6] dark:bg-[#efece6] dark:text-[#161616] hover:opacity-90 disabled:opacity-45 py-2.5 px-5 text-xs font-semibold flex items-center justify-center gap-2 whitespace-nowrap transition-opacity cursor-pointer"
         >
           <Download className="w-4 h-4" />
-          CSV тайлан татах
+          {lang === 'en' ? 'Export CSV' : 'CSV тайлан татах'}
         </button>
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
         {[
-          { label: 'Нийт анхааруулга', val: stats.total, tone: 'text-[#161616] dark:text-[#efece6]' },
-          { label: 'Шалгагдаагүй', val: stats.pending, tone: 'text-[#9c6b16] dark:text-[#ebdb78]' },
-          { label: 'Баталгаажсан', val: stats.verified, tone: 'text-[#237a4b] dark:text-[#5fb477]' },
-          { label: 'Буруу анхааруулга', val: stats.falseAlerts, tone: 'text-[#65635e] dark:text-[#8e8c87]' },
+          {
+            label: lang === 'en' ? 'Total Incidents' : 'Нийт анхааруулга',
+            val: stats.total,
+            tone: 'text-[#161616] dark:text-[#efece6]',
+          },
+          {
+            label: lang === 'en' ? 'Needs Review' : 'Шалгагдаагүй',
+            val: stats.pending,
+            tone: 'text-[#9c6b16] dark:text-[#ebdb78]',
+          },
+          {
+            label: lang === 'en' ? 'Confirmed' : 'Баталгаажсан',
+            val: stats.verified,
+            tone: 'text-[#237a4b] dark:text-[#5fb477]',
+          },
+          {
+            label: lang === 'en' ? 'False Alerts' : 'Буруу анхааруулга',
+            val: stats.falseAlerts,
+            tone: 'text-[#65635e] dark:text-[#8e8c87]',
+          },
         ].map((m) => (
           <div
             key={m.label}
@@ -208,27 +240,29 @@ export const ReportsView: React.FC<{ alerts: AlertItem[] }> = ({ alerts }) => {
         <div className="lg:col-span-7 rounded-[20px] border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] p-5">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
             <h3 className="text-sm font-semibold text-[#161616] dark:text-[#efece6]">
-              Өдрийн анхааруулгын статистик
+              {lang === 'en' ? 'Daily Incident Breakdown' : 'Өдрийн анхааруулгын статистик'}
             </h3>
             <div className="flex items-center gap-3 text-[11px] text-[#65635e] dark:text-[#8e8c87]">
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-[#ed5145]" />
-                Өндөр
+                {lang === 'en' ? 'High' : 'Өндөр'}
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-[#ebdb78]" />
-                Дунд
+                {lang === 'en' ? 'Medium' : 'Дунд'}
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-[#161616] dark:bg-[#efece6]" />
-                Бага
+                {lang === 'en' ? 'Low' : 'Бага'}
               </span>
             </div>
           </div>
 
           {dailyBuckets.length === 0 ? (
             <div className="rounded-[14px] border border-dashed border-[#e7e4de] dark:border-[#262523] bg-[#f7f5f0] dark:bg-[#161616] py-10 px-4 text-center text-xs text-[#65635e] dark:text-[#8e8c87]">
-              Сонгосон хугацаанд анхааруулга бүртгэгдээгүй байна.
+              {lang === 'en'
+                ? 'No incidents logged for this date range.'
+                : 'Сонгосон хугацаанд анхааруулга бүртгэгдээгүй байна.'}
             </div>
           ) : (
             <div className="space-y-2">
@@ -277,12 +311,14 @@ export const ReportsView: React.FC<{ alerts: AlertItem[] }> = ({ alerts }) => {
                           <span className="font-mono-tabular">
                             {b.date} ({b.weekday})
                           </span>
-                          <span className="font-mono-tabular">Нийт: {b.total}</span>
+                          <span className="font-mono-tabular">
+                            {lang === 'en' ? 'Total' : 'Нийт'}: {b.total}
+                          </span>
                         </div>
                         <div className="flex items-center justify-between text-[#5e5c57] dark:text-[#bfbcb7]">
                           <span className="inline-flex items-center gap-1.5">
                             <span className="w-2 h-2 rounded-full bg-[#ed5145]" />
-                            Өндөр эрсдэл
+                            {trRisk('Өндөр', lang)}
                           </span>
                           <strong className="font-mono-tabular text-[#ba3d2c] dark:text-[#ed5145]">
                             {b.high}
@@ -291,7 +327,7 @@ export const ReportsView: React.FC<{ alerts: AlertItem[] }> = ({ alerts }) => {
                         <div className="flex items-center justify-between text-[#5e5c57] dark:text-[#bfbcb7]">
                           <span className="inline-flex items-center gap-1.5">
                             <span className="w-2 h-2 rounded-full bg-[#ebdb78]" />
-                            Дунд эрсдэл
+                            {trRisk('Дунд', lang)}
                           </span>
                           <strong className="font-mono-tabular text-[#9c6b16] dark:text-[#ebdb78]">
                             {b.med}
@@ -300,14 +336,14 @@ export const ReportsView: React.FC<{ alerts: AlertItem[] }> = ({ alerts }) => {
                         <div className="flex items-center justify-between text-[#5e5c57] dark:text-[#bfbcb7]">
                           <span className="inline-flex items-center gap-1.5">
                             <span className="w-2 h-2 rounded-full bg-[#161616] dark:bg-[#efece6]" />
-                            Бага эрсдэл
+                            {trRisk('Бага', lang)}
                           </span>
                           <strong className="font-mono-tabular text-[#161616] dark:text-[#efece6]">
                             {b.low}
                           </strong>
                         </div>
                         <div className="pt-1 border-t border-[#e7e4de] dark:border-[#262523] flex items-center justify-between text-[#237a4b] dark:text-[#5fb477]">
-                          <span>Баталгаажсан</span>
+                          <span>{lang === 'en' ? 'Confirmed' : 'Баталгаажсан'}</span>
                           <strong className="font-mono-tabular">{b.verified}</strong>
                         </div>
                       </div>
@@ -321,13 +357,17 @@ export const ReportsView: React.FC<{ alerts: AlertItem[] }> = ({ alerts }) => {
 
         <div className="lg:col-span-5 rounded-[20px] border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] p-5">
           <h3 className="text-sm font-semibold text-[#161616] dark:text-[#efece6] mb-4">
-            Эрсдэлийн түвшний тархалт
+            {lang === 'en' ? 'Incidents by Risk Level' : 'Эрсдэлийн түвшний тархалт'}
           </h3>
           <div className="space-y-4">
             {[
-              { label: 'Өндөр эрсдэл', count: stats.high, color: 'bg-[#ed5145]' },
-              { label: 'Дунд эрсдэл', count: stats.med, color: 'bg-[#ebdb78]' },
-              { label: 'Бага эрсдэл', count: stats.low, color: 'bg-[#161616] dark:bg-[#efece6]' },
+              { label: trRisk('Өндөр', lang), count: stats.high, color: 'bg-[#ed5145]' },
+              { label: trRisk('Дунд', lang), count: stats.med, color: 'bg-[#ebdb78]' },
+              {
+                label: trRisk('Бага', lang),
+                count: stats.low,
+                color: 'bg-[#161616] dark:bg-[#efece6]',
+              },
             ].map((item) => {
               const pct = stats.total ? Math.round((item.count / stats.total) * 100) : 0;
               return (
@@ -353,50 +393,60 @@ export const ReportsView: React.FC<{ alerts: AlertItem[] }> = ({ alerts }) => {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h3 className="text-sm font-semibold text-[#161616] dark:text-[#efece6]">
-              Долоо хоногийн чиг хандлага
+              {lang === 'en' ? '7-Day Incident Trend' : 'Долоо хоногийн чиг хандлага'}
             </h3>
             <p className="text-xs text-[#65635e] dark:text-[#8e8c87] mt-0.5">
-              Өдөр бүрийн нийт илэрсэн дохио, өндөр эрсдэл болон баталгаажсан тохиолдлын харьцуулалт
+              {lang === 'en'
+                ? 'Daily breakdown of total flags, high-risk events, and confirmed incidents'
+                : 'Өдөр бүрийн нийт илэрсэн тохиолдол, өндөр эрсдэл болон баталгаажсан тохиолдлын харьцуулалт'}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3 text-[11px] text-[#65635e] dark:text-[#8e8c87]">
             <span className="inline-flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-sm bg-[#161616] dark:bg-[#efece6]" />
-              Нийт анхааруулга
+              {lang === 'en' ? 'Total' : 'Нийт анхааруулга'}
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-sm bg-[#ed5145]" />
-              Өндөр эрсдэл
+              {trRisk('Өндөр', lang)}
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-sm bg-[#237a4b] dark:bg-[#5fb477]" />
-              Баталгаажсан
+              {lang === 'en' ? 'Confirmed' : 'Баталгаажсан'}
             </span>
           </div>
         </div>
 
         {weeklyBuckets.length === 0 || !weeklySummary ? (
           <div className="rounded-[14px] border border-dashed border-[#e7e4de] dark:border-[#262523] bg-[#f7f5f0] dark:bg-[#161616] py-10 px-4 text-center text-xs text-[#65635e] dark:text-[#8e8c87]">
-            Долоо хоногийн чиг хандлага харуулах хангалттай өгөгдөл одоогоор алга байна.
+            {lang === 'en'
+              ? 'Not enough data to chart the 7-day trend.'
+              : 'Долоо хоногийн чиг хандлага харуулах хангалттай өгөгдөл одоогоор алга байна.'}
           </div>
         ) : (
           <>
             {/* Summary strip */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
               <div className="rounded-[12px] border border-[#e7e4de] dark:border-[#262523] bg-[#f7f5f0] dark:bg-[#161616] px-3.5 py-2.5 flex items-center justify-between">
-                <span className="text-[#65635e] dark:text-[#8e8c87]">7 хоногийн нийт дохио</span>
+                <span className="text-[#65635e] dark:text-[#8e8c87]">
+                  {lang === 'en' ? '7-day total' : '7 хоногийн нийт тохиолдол'}
+                </span>
                 <strong className="font-mono-tabular text-[#161616] dark:text-[#efece6]">
                   {weeklySummary.sumTotal}
                 </strong>
               </div>
               <div className="rounded-[12px] border border-[#e7e4de] dark:border-[#262523] bg-[#f7f5f0] dark:bg-[#161616] px-3.5 py-2.5 flex items-center justify-between">
-                <span className="text-[#65635e] dark:text-[#8e8c87]">Өдрийн дундаж</span>
+                <span className="text-[#65635e] dark:text-[#8e8c87]">
+                  {lang === 'en' ? 'Daily average' : 'Өдрийн дундаж'}
+                </span>
                 <strong className="font-mono-tabular text-[#161616] dark:text-[#efece6]">
-                  {weeklySummary.avg} дохио/өдөр
+                  {weeklySummary.avg} {lang === 'en' ? '/day' : 'тохиолдол/өдөр'}
                 </strong>
               </div>
               <div className="rounded-[12px] border border-[#e7e4de] dark:border-[#262523] bg-[#f7f5f0] dark:bg-[#161616] px-3.5 py-2.5 flex items-center justify-between">
-                <span className="text-[#65635e] dark:text-[#8e8c87]">Оргил өдөр</span>
+                <span className="text-[#65635e] dark:text-[#8e8c87]">
+                  {lang === 'en' ? 'Peak day' : 'Оргил өдөр'}
+                </span>
                 <strong className="font-mono-tabular text-[#ba3d2c] dark:text-[#ed5145]">
                   {weeklySummary.peak.date.slice(5)} ({weeklySummary.peak.weekday}) ·{' '}
                   {weeklySummary.peak.total}
@@ -429,17 +479,17 @@ export const ReportsView: React.FC<{ alerts: AlertItem[] }> = ({ alerts }) => {
                             {b.date} · {b.weekday}
                           </div>
                           <div className="flex justify-between text-[#5e5c57] dark:text-[#bfbcb7]">
-                            <span>Нийт:</span>
+                            <span>{lang === 'en' ? 'Total:' : 'Нийт:'}</span>
                             <strong className="font-mono-tabular text-[#161616] dark:text-[#efece6]">
                               {b.total}
                             </strong>
                           </div>
                           <div className="flex justify-between text-[#ba3d2c] dark:text-[#ed5145]">
-                            <span>Өндөр эрсдэл:</span>
+                            <span>{trRisk('Өндөр', lang)}:</span>
                             <strong className="font-mono-tabular">{b.high}</strong>
                           </div>
                           <div className="flex justify-between text-[#237a4b] dark:text-[#5fb477]">
-                            <span>Баталгаажсан:</span>
+                            <span>{lang === 'en' ? 'Confirmed:' : 'Баталгаажсан:'}</span>
                             <strong className="font-mono-tabular">{b.verified}</strong>
                           </div>
                         </div>
@@ -452,17 +502,17 @@ export const ReportsView: React.FC<{ alerts: AlertItem[] }> = ({ alerts }) => {
                         <div
                           style={{ height: `${totalH}%` }}
                           className="w-2.5 sm:w-3.5 rounded-t bg-[#161616] dark:bg-[#efece6] transition-all"
-                          title={`Нийт: ${b.total}`}
+                          title={`${lang === 'en' ? 'Total' : 'Нийт'}: ${b.total}`}
                         />
                         <div
                           style={{ height: `${highH}%` }}
                           className="w-2.5 sm:w-3.5 rounded-t bg-[#ed5145] transition-all"
-                          title={`Өндөр эрсдэл: ${b.high}`}
+                          title={`${trRisk('Өндөр', lang)}: ${b.high}`}
                         />
                         <div
                           style={{ height: `${verifiedH}%` }}
                           className="w-2.5 sm:w-3.5 rounded-t bg-[#237a4b] dark:bg-[#5fb477] transition-all"
-                          title={`Баталгаажсан: ${b.verified}`}
+                          title={`${lang === 'en' ? 'Confirmed' : 'Баталгаажсан'}: ${b.verified}`}
                         />
                       </div>
                     </div>
@@ -482,15 +532,27 @@ export const ReportsView: React.FC<{ alerts: AlertItem[] }> = ({ alerts }) => {
               </div>
             </div>
 
-            <p className="text-xs text-[#5e5c57] dark:text-[#bfbcb7]">
-              Дүгнэлт: Сүүлийн {weeklyBuckets.length} өдөрт нийт{' '}
-              <strong className="text-[#161616] dark:text-[#efece6]">{weeklySummary.sumTotal}</strong>{' '}
-              анхааруулга бүртгэгдэж, үүнээс{' '}
-              <strong className="text-[#237a4b] dark:text-[#5fb477]">
-                {weeklySummary.sumVerified} ({weeklySummary.verifiedPct}%)
-              </strong>{' '}
-              нь ажилтны шалгалтаар баталгаажсан байна.
-            </p>
+            {lang === 'en' ? (
+              <p className="text-xs text-[#5e5c57] dark:text-[#bfbcb7]">
+                Summary: Over the past {weeklyBuckets.length} days, Sentinel AI flagged{' '}
+                <strong className="text-[#161616] dark:text-[#efece6]">{weeklySummary.sumTotal}</strong>{' '}
+                incidents, with{' '}
+                <strong className="text-[#237a4b] dark:text-[#5fb477]">
+                  {weeklySummary.sumVerified} ({weeklySummary.verifiedPct}%)
+                </strong>{' '}
+                confirmed during staff review.
+              </p>
+            ) : (
+              <p className="text-xs text-[#5e5c57] dark:text-[#bfbcb7]">
+                Дүгнэлт: Сүүлийн {weeklyBuckets.length} өдөрт нийт{' '}
+                <strong className="text-[#161616] dark:text-[#efece6]">{weeklySummary.sumTotal}</strong>{' '}
+                анхааруулга бүртгэгдэж, үүнээс{' '}
+                <strong className="text-[#237a4b] dark:text-[#5fb477]">
+                  {weeklySummary.sumVerified} ({weeklySummary.verifiedPct}%)
+                </strong>{' '}
+                нь ажилтны шалгалтаар баталгаажсан байна.
+              </p>
+            )}
           </>
         )}
       </div>

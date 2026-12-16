@@ -1,7 +1,8 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
-import { ALERT_DISCLAIMER, AlertItem, VideoClipItem } from '../data/mockData';
+import { AlertItem, VideoClipItem } from '../data/mockData';
+import { trDisclaimer, trText, useLang } from '../lib/i18n';
 import { RiskBadge } from './Badges';
 import { VideoClipPlayer } from './VideoClipPlayer';
 
@@ -30,6 +31,8 @@ export const AlertPopupModal: React.FC<AlertPopupModalProps> = ({
   onInspect,
   onClose,
 }) => {
+  const { lang } = useLang();
+
   if (!open || !alert || typeof document === 'undefined') return null;
 
   return createPortal(
@@ -38,13 +41,13 @@ export const AlertPopupModal: React.FC<AlertPopupModalProps> = ({
       className="z-[9999] bg-black/65 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 overflow-hidden"
       role="dialog"
       aria-modal="true"
-      aria-label="Шинэ анхааруулга"
+      aria-label={lang === 'en' ? 'Shoplifting Alert' : 'Шинэ анхааруулга'}
     >
       <div className="w-full max-w-[540px] max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-2.5rem)] overflow-y-auto rounded-[24px] border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] p-4 sm:p-5 space-y-3.5 shadow-2xl">
         <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[#e7e4de] dark:border-[#262523]">
           <div className="flex items-center gap-2.5">
             <span className="text-xs font-semibold text-[#ba3d2c] dark:text-[#ed5145]">
-              Шинэ анхааруулга
+              {lang === 'en' ? 'Shoplifting Alert' : 'Шинэ анхааруулга'}
             </span>
             <span className="font-mono-tabular text-xs font-semibold text-[#161616] dark:text-[#efece6]">
               {alert.alert_id}
@@ -56,7 +59,7 @@ export const AlertPopupModal: React.FC<AlertPopupModalProps> = ({
               type="button"
               onClick={onClose}
               className="p-1.5 rounded-full text-[#65635e] dark:text-[#8e8c87] hover:text-[#161616] dark:hover:text-[#efece6] hover:bg-[#f7f5f0] dark:hover:bg-[#161616] cursor-pointer"
-              aria-label="Хаах"
+              aria-label={lang === 'en' ? 'Close' : 'Хаах'}
             >
               <X className="w-4 h-4" />
             </button>
@@ -65,20 +68,28 @@ export const AlertPopupModal: React.FC<AlertPopupModalProps> = ({
 
         <div className="bg-[#f7f5f0] dark:bg-[#161616] border border-[#e7e4de] dark:border-[#262523] rounded-[14px] p-3 text-xs text-[#5e5c57] dark:text-[#bfbcb7] space-y-1 leading-snug">
           <div>
-            <strong className="text-[#161616] dark:text-[#efece6]">Камер:</strong>{' '}
-            {alert.camera_name || `${alert.camera_id} — ${alert.camera_location}`}
+            <strong className="text-[#161616] dark:text-[#efece6]">
+              {lang === 'en' ? 'Camera:' : 'Камер:'}
+            </strong>{' '}
+            {trText(alert.camera_name || `${alert.camera_id} — ${alert.camera_location}`, lang)}
           </div>
           <div>
-            <strong className="text-[#161616] dark:text-[#efece6]">Илэрсэн цаг:</strong>{' '}
+            <strong className="text-[#161616] dark:text-[#efece6]">
+              {lang === 'en' ? 'Flagged at:' : 'Илэрсэн цаг:'}
+            </strong>{' '}
             <span className="font-mono-tabular">{alert.timestamp}</span> ·{' '}
-            <strong className="text-[#161616] dark:text-[#efece6]">AI үнэлгээ:</strong>{' '}
+            <strong className="text-[#161616] dark:text-[#efece6]">
+              {lang === 'en' ? 'Confidence:' : 'AI үнэлгээ:'}
+            </strong>{' '}
             <strong className="font-mono-tabular text-[#ba3d2c] dark:text-[#ed5145]">
               {Math.round(alert.ml_score * 100)}%
             </strong>
           </div>
           <div>
-            <strong className="text-[#161616] dark:text-[#efece6]">Тайлбар:</strong>{' '}
-            {alert.movement_summary}
+            <strong className="text-[#161616] dark:text-[#efece6]">
+              {lang === 'en' ? 'Details:' : 'Тайлбар:'}
+            </strong>{' '}
+            {trText(alert.movement_summary, lang)}
           </div>
         </div>
 
@@ -94,7 +105,7 @@ export const AlertPopupModal: React.FC<AlertPopupModalProps> = ({
         />
 
         <div className="text-[11px] text-[#65635e] dark:text-[#8e8c87] bg-[#f7f5f0] dark:bg-[#161616] border border-[#e7e4de] dark:border-[#262523] rounded-[12px] px-3 py-2">
-          {ALERT_DISCLAIMER}
+          {trDisclaimer(lang)}
         </div>
 
         <div className="flex gap-2.5 pt-1">
@@ -103,14 +114,14 @@ export const AlertPopupModal: React.FC<AlertPopupModalProps> = ({
             onClick={() => onInspect(alert.alert_id, alert.camera_id)}
             className="flex-1 rounded-full bg-[#161616] text-[#efece6] dark:bg-[#efece6] dark:text-[#161616] hover:opacity-90 py-2.5 px-4 text-xs font-semibold transition-opacity cursor-pointer"
           >
-            Бичлэг үзэж шалгах
+            {lang === 'en' ? 'Review Clip' : 'Бичлэг үзэж шалгах'}
           </button>
           <button
             type="button"
             onClick={onClose}
             className="rounded-full border border-[#d7d3ca] dark:border-[#302f2f] bg-[#f7f5f0] dark:bg-[#161616] hover:border-[#8e8c87] py-2.5 px-5 text-xs font-semibold text-[#161616] dark:text-[#efece6] transition-colors cursor-pointer"
           >
-            Хаах
+            {lang === 'en' ? 'Close' : 'Хаах'}
           </button>
         </div>
       </div>

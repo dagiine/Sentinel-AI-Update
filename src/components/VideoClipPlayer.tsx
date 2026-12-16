@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { Pause, Play, RotateCcw, VideoOff } from 'lucide-react';
 import { AlertItem, VideoClipItem } from '../data/mockData';
+import { trText, useLang } from '../lib/i18n';
 import { SimulatedVideoCanvas } from './SimulatedVideoCanvas';
 
 interface VideoClipPlayerProps {
@@ -24,7 +25,8 @@ export const VideoClipPlayer: React.FC<VideoClipPlayerProps> = ({
   onReset,
   onScrubChange,
 }) => {
-  const camLabel = `${alert.camera_id} — ${alert.camera_location}`;
+  const { lang } = useLang();
+  const camLabel = `${alert.camera_id} — ${trText(alert.camera_location, lang)}`;
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
   // Synchronize real uploaded HTML5 <video> with external play/scrub controls
@@ -48,12 +50,16 @@ export const VideoClipPlayer: React.FC<VideoClipPlayerProps> = ({
     }
   }, [scrubSec, videoClip?.source_type]);
 
+  const secUnit = lang === 'en' ? 's' : 'с';
+
   if (!videoClip || videoClip.source_type === 'unavailable') {
     return (
       <div className="rounded-[20px] border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] overflow-hidden">
         <div className="bg-[#f7f5f0] dark:bg-[#161616] border-b border-[#e7e4de] dark:border-[#262523] px-3.5 py-2.5 text-xs font-semibold flex justify-between text-[#161616] dark:text-[#efece6]">
           <span>{camLabel}</span>
-          <span className="text-[#ba3d2c] dark:text-[#ed5145] font-mono-tabular">Бичлэг олдсонгүй</span>
+          <span className="text-[#ba3d2c] dark:text-[#ed5145] font-mono-tabular">
+            {lang === 'en' ? 'Clip unavailable' : 'Бичлэг олдсонгүй'}
+          </span>
         </div>
         <div
           className={`bg-[#141412] flex flex-col justify-between p-4 text-center ${
@@ -66,13 +72,19 @@ export const VideoClipPlayer: React.FC<VideoClipPlayerProps> = ({
           </div>
           <div className="py-3">
             <VideoOff className="w-6 h-6 text-[#bfbcb7] mx-auto mb-1.5" />
-            <div className="text-xs font-semibold text-[#efece6]">Бичлэгийн эх үүсвэр байхгүй</div>
+            <div className="text-xs font-semibold text-[#efece6]">
+              {lang === 'en' ? 'No footage recorded' : 'Бичлэгийн эх үүсвэр байхгүй'}
+            </div>
             <div className="text-[11px] text-[#bfbcb7] mt-1">
-              {videoClip?.clip_window || 'Тухайн хугацааны камерын клип холбогдоогүй байна.'}
+              {videoClip?.clip_window
+                ? trText(videoClip.clip_window, lang)
+                : lang === 'en'
+                  ? 'No camera recording is available for this timestamp.'
+                  : 'Тухайн хугацааны камерын бичлэг холбогдоогүй байна.'}
             </div>
           </div>
           <div className="flex justify-between font-mono-tabular text-[10px] text-[#8e8c87]">
-            <span>Зохиомол бичлэг үүсгэхгүй</span>
+            <span>{lang === 'en' ? 'Real footage only' : 'Зохиомол бичлэг үүсгэхгүй'}</span>
             <span>{alert.camera_id}</span>
           </div>
         </div>
@@ -82,11 +94,12 @@ export const VideoClipPlayer: React.FC<VideoClipPlayerProps> = ({
 
   if ((videoClip.live_frames?.length || videoClip.snapshot_url) && !videoClip.video_url) {
     const dur = videoClip.duration_seconds || 10.0;
-    const frames = videoClip.live_frames && videoClip.live_frames.length > 0
-      ? videoClip.live_frames
-      : videoClip.snapshot_url
-        ? [videoClip.snapshot_url]
-        : [];
+    const frames =
+      videoClip.live_frames && videoClip.live_frames.length > 0
+        ? videoClip.live_frames
+        : videoClip.snapshot_url
+          ? [videoClip.snapshot_url]
+          : [];
     const eventIdx = Math.max(
       0,
       Math.min(frames.length - 1, videoClip.event_frame_index ?? frames.length - 1)
@@ -110,10 +123,16 @@ export const VideoClipPlayer: React.FC<VideoClipPlayerProps> = ({
     const eventPct = Math.max(5, Math.min(95, Math.round((videoClip.event_offset_sec / dur) * 100)));
     const phase =
       scrubSec < videoClip.pre_seconds
-        ? `Өмнөх агшин (-${Math.max(0, videoClip.pre_seconds - scrubSec).toFixed(1)}с)`
+        ? lang === 'en'
+          ? `Before (-${Math.max(0, videoClip.pre_seconds - scrubSec).toFixed(1)}s)`
+          : `Өмнөх агшин (-${Math.max(0, videoClip.pre_seconds - scrubSec).toFixed(1)}с)`
         : scrubSec <= videoClip.pre_seconds + 2.0
-          ? 'Илрүүлэлтийн мөч'
-          : `Дараах агшин (+${(scrubSec - videoClip.pre_seconds - 2.0).toFixed(1)}с)`;
+          ? lang === 'en'
+            ? 'Flagged moment'
+            : 'Илрүүлэлтийн мөч'
+          : lang === 'en'
+            ? `After (+${(scrubSec - videoClip.pre_seconds - 2.0).toFixed(1)}s)`
+            : `Дараах агшин (+${(scrubSec - videoClip.pre_seconds - 2.0).toFixed(1)}с)`;
 
     return (
       <div className="rounded-[20px] border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] overflow-hidden">
@@ -121,11 +140,13 @@ export const VideoClipPlayer: React.FC<VideoClipPlayerProps> = ({
           <span className="flex items-center gap-2 truncate">
             <span>{camLabel}</span>
             <span className="text-[11px] font-mono-tabular text-[#65635e] dark:text-[#a5efd9]">
-              Утасны шууд клип ({frames.length} кадр)
+              {lang === 'en'
+                ? `Phone clip (${frames.length} frames)`
+                : `Утасны шууд бичлэг (${frames.length} кадр)`}
             </span>
           </span>
           <span className="text-[11px] font-mono-tabular text-[#65635e] dark:text-[#8e8c87] shrink-0">
-            {playing ? 'Тоглуулж байна' : 'Зогссон'}
+            {lang === 'en' ? (playing ? 'Playing' : 'Paused') : playing ? 'Тоглуулж байна' : 'Зогссон'}
           </span>
         </div>
 
@@ -133,18 +154,20 @@ export const VideoClipPlayer: React.FC<VideoClipPlayerProps> = ({
           {currentSrc && (
             <img
               src={currentSrc}
-              alt={`${camLabel} бичлэг`}
+              alt={lang === 'en' ? `${camLabel} clip` : `${camLabel} бичлэг`}
               className="w-full h-full object-cover"
             />
           )}
           <div className="pointer-events-none absolute top-3 left-3 rounded-full bg-[#ed5145]/90 px-3 py-1 font-mono-tabular text-[11px] font-semibold text-white">
-            {phase} · AI {Math.round(alert.ml_score * 100)}%
+            {phase} · {lang === 'en' ? 'Confidence' : 'AI'} {Math.round(alert.ml_score * 100)}%
           </div>
           <div className="pointer-events-none absolute inset-x-3 bottom-2.5 z-10 space-y-1.5 bg-black/55 backdrop-blur-sm rounded-[12px] px-3 py-2">
             <div className="flex items-center justify-between text-[11px] font-mono-tabular text-[#efece6]">
               <span>{phase}</span>
               <span className="text-[#a5efd9]">
-                {scrubSec.toFixed(1)}с / {dur.toFixed(1)}с
+                {scrubSec.toFixed(1)}
+                {secUnit} / {dur.toFixed(1)}
+                {secUnit}
               </span>
             </div>
             <div className="relative h-1.5 bg-[#302f2f]/80 rounded-full overflow-hidden">
@@ -152,7 +175,7 @@ export const VideoClipPlayer: React.FC<VideoClipPlayerProps> = ({
               <div
                 className="absolute top-0 bottom-0 w-1 bg-[#ed5145]"
                 style={{ left: `${eventPct}%` }}
-                title="Илэрсэн мөч"
+                title={lang === 'en' ? 'Flagged moment' : 'Илэрсэн мөч'}
               />
             </div>
           </div>
@@ -166,7 +189,7 @@ export const VideoClipPlayer: React.FC<VideoClipPlayerProps> = ({
               className="px-4 py-1.5 rounded-full bg-[#161616] text-[#efece6] dark:bg-[#efece6] dark:text-[#161616] hover:opacity-90 text-xs font-semibold flex items-center gap-1.5 transition-opacity cursor-pointer"
             >
               {playing ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-              {playing ? 'Түр зогсоох' : 'Тоглуулах'}
+              {lang === 'en' ? (playing ? 'Pause' : 'Play') : playing ? 'Түр зогсоох' : 'Тоглуулах'}
             </button>
             <button
               type="button"
@@ -174,14 +197,15 @@ export const VideoClipPlayer: React.FC<VideoClipPlayerProps> = ({
               className="px-3 py-1.5 rounded-full border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] hover:border-[#8e8c87] text-xs font-medium text-[#161616] dark:text-[#efece6] flex items-center gap-1 transition-colors cursor-pointer"
             >
               <RotateCcw className="w-3 h-3" />
-              -{videoClip.pre_seconds}с
+              -{videoClip.pre_seconds}
+              {secUnit}
             </button>
             <button
               type="button"
               onClick={() => onScrubChange(videoClip.event_offset_sec)}
               className="px-3 py-1.5 rounded-full border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] hover:border-[#8e8c87] text-xs font-medium text-[#161616] dark:text-[#efece6] transition-colors cursor-pointer"
             >
-              Илрүүлэлтийн мөч
+              {lang === 'en' ? 'Jump to Flag' : 'Илрүүлэлтийн мөч'}
             </button>
             <input
               type="range"
@@ -190,7 +214,7 @@ export const VideoClipPlayer: React.FC<VideoClipPlayerProps> = ({
               step={0.2}
               value={Math.min(scrubSec, dur)}
               onChange={(e) => onScrubChange(Number(e.target.value))}
-              aria-label="Утасны клипийн цаг гүйлгэх"
+              aria-label={lang === 'en' ? 'Scrub phone video time' : 'Утасны бичлэгийн цаг гүйлгэх'}
               className="flex-1 accent-[#161616] dark:accent-[#efece6] cursor-pointer"
             />
           </div>
@@ -205,9 +229,11 @@ export const VideoClipPlayer: React.FC<VideoClipPlayerProps> = ({
     return (
       <div className="rounded-[20px] border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] overflow-hidden">
         <div className="bg-[#f7f5f0] dark:bg-[#161616] border-b border-[#e7e4de] dark:border-[#262523] px-3.5 py-2.5 text-xs font-semibold flex justify-between text-[#161616] dark:text-[#efece6]">
-          <span>{camLabel} · Байршуулсан бичлэг</span>
+          <span>
+            {camLabel} · {lang === 'en' ? 'Uploaded Clip' : 'Байршуулсан бичлэг'}
+          </span>
           <span className="font-mono-tabular text-[11px] text-[#65635e] dark:text-[#a5efd9]">
-            {videoClip.clip_window}
+            {trText(videoClip.clip_window, lang)}
           </span>
         </div>
         <div className="relative bg-black aspect-video overflow-hidden">
@@ -224,7 +250,7 @@ export const VideoClipPlayer: React.FC<VideoClipPlayerProps> = ({
           />
           {inPeakWindow && (
             <div className="pointer-events-none absolute top-3 left-3 rounded-full bg-[#ed5145]/90 px-3 py-1 font-mono-tabular text-[11px] font-semibold text-white">
-              Оргил хөдөлгөөн · AI {Math.round(alert.ml_score * 100)}%
+              {lang === 'en' ? 'Peak Activity' : 'Оргил хөдөлгөөн'} · {lang === 'en' ? 'Confidence' : 'AI'} {Math.round(alert.ml_score * 100)}%
             </div>
           )}
         </div>
@@ -236,14 +262,15 @@ export const VideoClipPlayer: React.FC<VideoClipPlayerProps> = ({
               className="px-4 py-1.5 rounded-full bg-[#161616] text-[#efece6] dark:bg-[#efece6] dark:text-[#161616] hover:opacity-90 text-xs font-semibold flex items-center gap-1.5 transition-opacity cursor-pointer"
             >
               {playing ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-              {playing ? 'Түр зогсоох' : 'Тоглуулах'}
+              {lang === 'en' ? (playing ? 'Pause' : 'Play') : playing ? 'Түр зогсоох' : 'Тоглуулах'}
             </button>
             <button
               type="button"
               onClick={() => onScrubChange(Math.max(0, Number((videoClip.event_offset_sec - 1.5).toFixed(1))))}
               className="px-3 py-1.5 rounded-full border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] hover:border-[#8e8c87] text-xs font-medium text-[#161616] dark:text-[#efece6] transition-colors cursor-pointer"
             >
-              Оргил мөч ({videoClip.event_offset_sec.toFixed(1)}с)
+              {lang === 'en' ? 'Jump to Peak' : 'Оргил мөч'} ({videoClip.event_offset_sec.toFixed(1)}
+              {secUnit})
             </button>
             <input
               type="range"
@@ -252,7 +279,7 @@ export const VideoClipPlayer: React.FC<VideoClipPlayerProps> = ({
               step={0.1}
               value={Math.min(scrubSec, dur)}
               onChange={(e) => onScrubChange(Number(e.target.value))}
-              aria-label="Байршуулсан видео цаг гүйлгэх"
+              aria-label={lang === 'en' ? 'Scrub uploaded video' : 'Байршуулсан видео цаг гүйлгэх'}
               className="flex-1 accent-[#161616] dark:accent-[#efece6] cursor-pointer"
             />
           </div>
@@ -266,10 +293,16 @@ export const VideoClipPlayer: React.FC<VideoClipPlayerProps> = ({
   const eventPct = Math.max(5, Math.min(95, Math.round((videoClip.event_offset_sec / dur) * 100)));
   const phase =
     scrubSec < videoClip.pre_seconds
-      ? `Өмнөх агшин (-${Math.max(0, videoClip.pre_seconds - scrubSec).toFixed(1)}с)`
+      ? lang === 'en'
+        ? `Before (-${Math.max(0, videoClip.pre_seconds - scrubSec).toFixed(1)}s)`
+        : `Өмнөх агшин (-${Math.max(0, videoClip.pre_seconds - scrubSec).toFixed(1)}с)`
       : scrubSec <= videoClip.pre_seconds + 3.0
-        ? 'Илрүүлэлтийн мөч'
-        : `Дараах агшин (+${(scrubSec - videoClip.pre_seconds - 3.0).toFixed(1)}с)`;
+        ? lang === 'en'
+          ? 'Flagged moment'
+          : 'Илрүүлэлтийн мөч'
+        : lang === 'en'
+          ? `After (+${(scrubSec - videoClip.pre_seconds - 3.0).toFixed(1)}s)`
+          : `Дараах агшин (+${(scrubSec - videoClip.pre_seconds - 3.0).toFixed(1)}с)`;
 
   return (
     <div className="rounded-[20px] border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] overflow-hidden">
@@ -277,15 +310,19 @@ export const VideoClipPlayer: React.FC<VideoClipPlayerProps> = ({
         <span className="flex items-center gap-2 truncate">
           <span>{camLabel}</span>
           <span className="text-[11px] font-mono-tabular text-[#65635e] dark:text-[#a5efd9]">
-            Симуляци клип
+            {lang === 'en' ? 'Sample clip' : 'Симуляци бичлэг'}
           </span>
         </span>
         <span className="text-[11px] font-mono-tabular text-[#65635e] dark:text-[#8e8c87] shrink-0">
-          {playing ? 'Тоглуулж байна' : 'Зогссон'}
+          {lang === 'en' ? (playing ? 'Playing' : 'Paused') : playing ? 'Тоглуулж байна' : 'Зогссон'}
         </span>
       </div>
 
-      <div className={`relative bg-[#121210] border-b border-[#e7e4de] dark:border-[#262523] overflow-hidden ${compact ? 'aspect-video' : 'aspect-video'}`}>
+      <div
+        className={`relative bg-[#121210] border-b border-[#e7e4de] dark:border-[#262523] overflow-hidden ${
+          compact ? 'aspect-video' : 'aspect-video'
+        }`}
+      >
         <SimulatedVideoCanvas
           cameraId={alert.camera_id}
           mode="clip"
@@ -300,7 +337,9 @@ export const VideoClipPlayer: React.FC<VideoClipPlayerProps> = ({
           <div className="flex items-center justify-between text-[11px] font-mono-tabular text-[#efece6]">
             <span>{phase}</span>
             <span className="text-[#a5efd9]">
-              {scrubSec.toFixed(1)}с / {dur.toFixed(1)}с
+              {scrubSec.toFixed(1)}
+              {secUnit} / {dur.toFixed(1)}
+              {secUnit}
             </span>
           </div>
           <div className="relative h-1.5 bg-[#302f2f]/80 rounded-full overflow-hidden">
@@ -308,7 +347,7 @@ export const VideoClipPlayer: React.FC<VideoClipPlayerProps> = ({
             <div
               className="absolute top-0 bottom-0 w-1 bg-[#ed5145]"
               style={{ left: `${eventPct}%` }}
-              title="Илэрсэн мөч"
+              title={lang === 'en' ? 'Detected moment' : 'Илэрсэн мөч'}
             />
           </div>
         </div>
@@ -322,7 +361,7 @@ export const VideoClipPlayer: React.FC<VideoClipPlayerProps> = ({
             className="px-4 py-1.5 rounded-full bg-[#161616] text-[#efece6] dark:bg-[#efece6] dark:text-[#161616] hover:opacity-90 text-xs font-semibold flex items-center gap-1.5 transition-opacity cursor-pointer"
           >
             {playing ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-            {playing ? 'Түр зогсоох' : 'Тоглуулах'}
+            {lang === 'en' ? (playing ? 'Pause' : 'Play') : playing ? 'Түр зогсоох' : 'Тоглуулах'}
           </button>
           <button
             type="button"
@@ -330,7 +369,8 @@ export const VideoClipPlayer: React.FC<VideoClipPlayerProps> = ({
             className="px-3 py-1.5 rounded-full border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] hover:border-[#8e8c87] text-xs font-medium text-[#161616] dark:text-[#efece6] flex items-center gap-1 transition-colors cursor-pointer"
           >
             <RotateCcw className="w-3 h-3" />
-            -{videoClip.pre_seconds}с
+            -{videoClip.pre_seconds}
+            {secUnit}
           </button>
           <input
             type="range"
@@ -339,7 +379,7 @@ export const VideoClipPlayer: React.FC<VideoClipPlayerProps> = ({
             step={0.2}
             value={Math.min(scrubSec, dur)}
             onChange={(e) => onScrubChange(Number(e.target.value))}
-            aria-label="Видео клипийн цаг гүйлгэх"
+            aria-label={lang === 'en' ? 'Scrub video clip time' : 'Видео бичлэгийн цаг гүйлгэх'}
             className="flex-1 accent-[#161616] dark:accent-[#efece6] cursor-pointer"
           />
         </div>

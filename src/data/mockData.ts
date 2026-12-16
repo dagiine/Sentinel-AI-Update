@@ -191,7 +191,7 @@ export const INITIAL_VIDEO_CLIPS: Record<string, VideoClipItem> = {
     post_seconds: 5,
     event_offset_sec: 5.0,
     duration_seconds: 0.0,
-    clip_window: 'Бичлэгийн эх үүсвэр холбогдоогүй (CAM-04 офлайн)',
+    clip_window: 'Бичлэгийн эх үүсвэр холбогдоогүй (CAM-04 холболт тасарсан)',
     event_timestamp: '2026-12-07 11:40:05',
   },
   'CLIP-CAM02-111': {
@@ -770,7 +770,7 @@ export function createSimulatedAlert(
     duration_seconds: cameraStatus === 'Офлайн' ? 0.0 : 13.0,
     clip_window:
       cameraStatus === 'Офлайн'
-        ? `Бичлэгийн эх үүсвэр холбогдоогүй (${cameraId} офлайн)`
+        ? `Бичлэгийн эх үүсвэр холбогдоогүй (${cameraId} холболт тасарсан)`
         : `${nowStr.slice(11)} орчим (-5с өмнө / +5с дараа)`,
     event_timestamp: nowStr,
   };

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Copy, RefreshCw, Smartphone, X } from 'lucide-react';
+import { useLang } from '../lib/i18n';
 import { QrCodeSvg } from './QrCodeSvg';
 
 interface PhoneConnectModalProps {
@@ -36,6 +37,7 @@ export const PhoneConnectModal: React.FC<PhoneConnectModalProps> = ({
   onOpenMonitoring,
   onClose,
 }) => {
+  const { lang } = useLang();
   const [linkCopied, setLinkCopied] = useState(false);
 
   if (!open || typeof document === 'undefined') return null;
@@ -46,19 +48,19 @@ export const PhoneConnectModal: React.FC<PhoneConnectModalProps> = ({
       className="z-[9999] bg-black/65 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 overflow-hidden"
       role="dialog"
       aria-modal="true"
-      aria-label="Утасны камер холбох"
+      aria-label={lang === 'en' ? 'Pair Phone Camera' : 'Утасны камер холбох'}
     >
       <div className="w-full max-w-[560px] max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-2.5rem)] overflow-y-auto rounded-[24px] border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] p-4 sm:p-5 space-y-3 shadow-2xl">
         <div className="flex items-center justify-between pb-2.5 border-b border-[#e7e4de] dark:border-[#262523]">
           <div className="flex items-center gap-2 text-sm font-semibold text-[#161616] dark:text-[#efece6]">
             <Smartphone className="w-4 h-4" />
-            <span>Утасны камер шууд холбох</span>
+            <span>{lang === 'en' ? 'Pair a Phone Camera' : 'Утасны камер шууд холбох'}</span>
           </div>
           <button
             type="button"
             onClick={onClose}
             className="p-1.5 rounded-full text-[#65635e] dark:text-[#8e8c87] hover:text-[#161616] dark:hover:text-[#efece6] hover:bg-[#f7f5f0] dark:hover:bg-[#161616] cursor-pointer"
-            aria-label="Хаах"
+            aria-label={lang === 'en' ? 'Close' : 'Хаах'}
           >
             <X className="w-4 h-4" />
           </button>
@@ -73,30 +75,34 @@ export const PhoneConnectModal: React.FC<PhoneConnectModalProps> = ({
             />
             <span className="font-medium text-[#161616] dark:text-[#efece6]">
               {phoneLiveConnected
-                ? `Холбогдсон: ${phoneDeviceName} (Шууд)`
-                : 'Утасны холболт хүлээж байна...'}
+                ? lang === 'en'
+                  ? `Paired: ${phoneDeviceName} (Live)`
+                  : `Холбогдсон: ${phoneDeviceName} (Шууд)`
+                : lang === 'en'
+                  ? 'Waiting for phone to connect...'
+                  : 'Утасны холболт хүлээж байна...'}
             </span>
           </div>
           <span className="font-mono-tabular text-[11px] text-[#65635e] dark:text-[#8e8c87]">
-            Суваг: CAM-MOBILE
+            {lang === 'en' ? 'Channel: CAM-MOBILE' : 'Суваг: CAM-MOBILE'}
           </span>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div className="bg-[#f7f5f0] dark:bg-[#161616] border border-[#e7e4de] dark:border-[#262523] rounded-[16px] p-3 flex flex-col items-center justify-center text-center">
             <div className="text-xs font-semibold text-[#161616] dark:text-[#efece6] mb-2">
-              QR кодоор шууд нээх
+              {lang === 'en' ? 'Scan QR Code' : 'QR кодоор шууд нээх'}
             </div>
             <QrCodeSvg value={phoneQrUrl} size={136} />
             <div className="text-[11px] text-[#65635e] dark:text-[#8e8c87] mt-2">
-              Утасны камераараа уншуулна уу
+              {lang === 'en' ? 'Point your phone camera here' : 'Утасны камераараа уншуулна уу'}
             </div>
           </div>
 
           <div className="bg-[#f7f5f0] dark:bg-[#161616] border border-[#e7e4de] dark:border-[#262523] rounded-[16px] p-3 flex flex-col justify-between text-center gap-2">
             <div>
               <div className="text-xs font-semibold text-[#161616] dark:text-[#efece6] mb-1.5">
-                6 оронтой холболтын код
+                {lang === 'en' ? '6-Digit Pairing Code' : '6 оронтой холболтын код'}
               </div>
               <div className="font-mono-tabular text-2xl font-bold tracking-[0.18em] text-[#161616] dark:text-[#efece6] bg-[#ffffff] dark:bg-[#111110] border border-[#d7d3ca] dark:border-[#302f2f] rounded-[12px] px-3 py-2">
                 {phonePairingCode.slice(0, 3)} {phonePairingCode.slice(3)}
@@ -105,7 +111,9 @@ export const PhoneConnectModal: React.FC<PhoneConnectModalProps> = ({
 
             <div className="space-y-1.5 text-left">
               <label className="block text-[10px] font-medium text-[#65635e] dark:text-[#8e8c87]">
-                Утасны холбогдох хаяг (QR доторх линк):
+                {lang === 'en'
+                  ? 'Pairing URL (embedded in QR):'
+                  : 'Утасны холбогдох хаяг (QR доторх линк):'}
               </label>
               <input
                 type="text"
@@ -115,7 +123,17 @@ export const PhoneConnectModal: React.FC<PhoneConnectModalProps> = ({
               />
               {phonePublicOrigin.includes('ais-dev-') && (
                 <div className="text-[10px] leading-snug text-[#ba3d2c] dark:text-[#e6a23c]">
-                  Анхаар: <code>ais-dev-*</code> нь хөгжүүлэгчийн хувийн хаяг тул утсан дээр нээгдэхгүй. Энд Vercel эсвэл Shared App URL хаягаа бичнэ үү.
+                  {lang === 'en' ? (
+                    <>
+                      Note: <code>ais-dev-*</code> is a private dev URL that won’t open on a phone.
+                      Paste your Vercel or Shared App URL here instead.
+                    </>
+                  ) : (
+                    <>
+                      Анхаар: <code>ais-dev-*</code> нь хөгжүүлэгчийн хувийн хаяг тул утсан дээр
+                      нээгдэхгүй. Энд Vercel эсвэл Shared App URL хаягаа бичнэ үү.
+                    </>
+                  )}
                 </div>
               )}
               <button
@@ -130,12 +148,12 @@ export const PhoneConnectModal: React.FC<PhoneConnectModalProps> = ({
                 {linkCopied ? (
                   <>
                     <Check className="w-3 h-3 text-[#5fb477]" />
-                    <span>Линк хуулагдлаа</span>
+                    <span>{lang === 'en' ? 'Copied' : 'Линк хуулагдлаа'}</span>
                   </>
                 ) : (
                   <>
                     <Copy className="w-3 h-3" />
-                    <span>Холбох линк хуулах</span>
+                    <span>{lang === 'en' ? 'Copy link' : 'Холбох линк хуулах'}</span>
                   </>
                 )}
               </button>
@@ -148,13 +166,13 @@ export const PhoneConnectModal: React.FC<PhoneConnectModalProps> = ({
             {phoneLiveFrameUrl ? (
               <img
                 src={phoneLiveFrameUrl}
-                alt="Утасны шууд камер"
+                alt={lang === 'en' ? 'Phone live camera' : 'Утасны шууд камер'}
                 className="w-full h-full object-cover"
               />
             ) : null}
             <div className="absolute top-2 left-2.5 rounded-full bg-black/70 px-2.5 py-0.5 text-[10px] font-mono-tabular text-[#5fb477] flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-[#ed5145] animate-pulse" />
-              Шууд дүрс ирж байна
+              {lang === 'en' ? 'Streaming live' : 'Шууд дүрс ирж байна'}
             </div>
           </div>
         )}
@@ -172,7 +190,7 @@ export const PhoneConnectModal: React.FC<PhoneConnectModalProps> = ({
             className="rounded-full border border-[#d7d3ca] dark:border-[#302f2f] bg-[#f7f5f0] dark:bg-[#161616] hover:border-[#8e8c87] py-2 px-3.5 text-xs font-semibold text-[#161616] dark:text-[#efece6] flex items-center gap-1.5 transition-colors cursor-pointer"
           >
             <RefreshCw className="w-3.5 h-3.5" />
-            <span>Шинэ код / QR</span>
+            <span>{lang === 'en' ? 'Refresh Code' : 'Шинэ код / QR'}</span>
           </button>
           {phoneLiveConnected ? (
             <button
@@ -180,7 +198,7 @@ export const PhoneConnectModal: React.FC<PhoneConnectModalProps> = ({
               onClick={onOpenMonitoring}
               className="flex-1 rounded-full bg-[#237a4b] dark:bg-[#5fb477] text-white dark:text-[#040503] hover:opacity-90 py-2 px-4 text-xs font-semibold transition-opacity cursor-pointer"
             >
-              Хяналт руу орж шууд үзэх
+              {lang === 'en' ? 'Open Live Monitor' : 'Хяналт руу орж шууд үзэх'}
             </button>
           ) : (
             <button
@@ -188,7 +206,7 @@ export const PhoneConnectModal: React.FC<PhoneConnectModalProps> = ({
               onClick={onCheckStatus}
               className="flex-1 rounded-full bg-[#161616] text-[#efece6] dark:bg-[#efece6] dark:text-[#161616] hover:opacity-90 py-2 px-4 text-xs font-semibold transition-opacity cursor-pointer"
             >
-              Төлөв шалгах
+              {lang === 'en' ? 'Check Status' : 'Төлөв шалгах'}
             </button>
           )}
           <button
@@ -196,7 +214,7 @@ export const PhoneConnectModal: React.FC<PhoneConnectModalProps> = ({
             onClick={onClose}
             className="rounded-full border border-[#d7d3ca] dark:border-[#302f2f] bg-[#f7f5f0] dark:bg-[#161616] hover:border-[#8e8c87] py-2 px-4 text-xs font-semibold text-[#161616] dark:text-[#efece6] transition-colors cursor-pointer"
           >
-            Хаах
+            {lang === 'en' ? 'Close' : 'Хаах'}
           </button>
         </div>
       </div>

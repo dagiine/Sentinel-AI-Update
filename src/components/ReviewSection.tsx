@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { CheckCircle2, ChevronDown, ChevronUp, AlertCircle } from 'lucide-react';
 import { AlertItem, ReviewStatus } from '../data/mockData';
+import { trReviewStatus, trText, useLang } from '../lib/i18n';
 import { StatusBadge } from './Badges';
 
 interface ReviewSectionProps {
@@ -28,6 +29,7 @@ export const ReviewSection: React.FC<ReviewSectionProps> = ({
   onSaveReview,
   onAfterSave,
 }) => {
+  const { lang } = useLang();
   const [expanded, setExpanded] = useState(defaultExpanded);
   const [draftStatus, setDraftStatus] = useState<ReviewStatus>(alert.review_status);
   const [draftNotes, setDraftNotes] = useState<string>(alert.employee_notes);
@@ -58,7 +60,7 @@ export const ReviewSection: React.FC<ReviewSectionProps> = ({
         onClick={() => setExpanded((prev) => !prev)}
         className="w-full px-4 py-3 bg-[#f7f5f0] dark:bg-[#161616] hover:bg-[#e7e4de] dark:hover:bg-[#1f1e1c] flex items-center justify-between text-xs font-semibold text-[#161616] dark:text-[#efece6] transition-colors cursor-pointer"
       >
-        <span>Ажилтны шалгалт ба тэмдэглэл</span>
+        <span>{lang === 'en' ? 'Staff Review & Notes' : 'Ажилтны шалгалт ба тэмдэглэл'}</span>
         {expanded ? (
           <ChevronUp className="w-4 h-4 text-[#65635e] dark:text-[#8e8c87]" />
         ) : (
@@ -70,22 +72,25 @@ export const ReviewSection: React.FC<ReviewSectionProps> = ({
         <div className="p-4 space-y-3 border-t border-[#e7e4de] dark:border-[#262523]">
           {alert.reviewed_at && (
             <div className="text-xs text-[#237a4b] dark:text-[#5fb477]">
-              <strong>Сүүлд шалгасан:</strong>{' '}
-              <span className="font-mono-tabular">{alert.reviewed_at}</span> · Төлөв:{' '}
-              <strong>{alert.review_status}</strong>
+              <strong>{lang === 'en' ? 'Last reviewed:' : 'Сүүлд шалгасан:'}</strong>{' '}
+              <span className="font-mono-tabular">{alert.reviewed_at}</span> ·{' '}
+              {lang === 'en' ? 'Status:' : 'Төлөв:'}{' '}
+              <strong>{trReviewStatus(alert.review_status, lang)}</strong>
             </div>
           )}
 
           {alert.employee_notes && (
             <div className="text-xs text-[#5e5c57] dark:text-[#bfbcb7] bg-[#f7f5f0] dark:bg-[#161616] border border-[#e7e4de] dark:border-[#262523] rounded-[12px] px-3 py-2">
-              <strong className="text-[#161616] dark:text-[#efece6]">Хадгалсан тэмдэглэл:</strong>{' '}
-              {alert.employee_notes}
+              <strong className="text-[#161616] dark:text-[#efece6]">
+                {lang === 'en' ? 'Saved notes:' : 'Хадгалсан тэмдэглэл:'}
+              </strong>{' '}
+              {trText(alert.employee_notes, lang)}
             </div>
           )}
 
           <div>
             <label className="block text-[11px] font-semibold text-[#65635e] dark:text-[#8e8c87] mb-1.5">
-              Шалгалтын төлөв
+              {lang === 'en' ? 'Review Status' : 'Шалгалтын төлөв'}
             </label>
             <select
               value={draftStatus}
@@ -94,7 +99,7 @@ export const ReviewSection: React.FC<ReviewSectionProps> = ({
             >
               {REVIEW_OPTIONS.map((opt) => (
                 <option key={opt} value={opt}>
-                  {opt}
+                  {trReviewStatus(opt, lang)}
                 </option>
               ))}
             </select>
@@ -102,13 +107,17 @@ export const ReviewSection: React.FC<ReviewSectionProps> = ({
 
           <div>
             <label className="block text-[11px] font-semibold text-[#65635e] dark:text-[#8e8c87] mb-1.5">
-              Ажилтны тэмдэглэл
+              {lang === 'en' ? 'Staff Notes' : 'Ажилтны тэмдэглэл'}
             </label>
             <textarea
               rows={2}
               value={draftNotes}
               onChange={(e) => setDraftNotes(e.target.value)}
-              placeholder="Шалгалтын үр дүн болон нэмэлт тайлбарыг бичнэ үү..."
+              placeholder={
+                lang === 'en'
+                  ? 'Add your review outcome or incident notes...'
+                  : 'Шалгалтын үр дүн болон нэмэлт тайлбарыг бичнэ үү...'
+              }
               className="w-full px-3 py-2 text-xs border border-[#d7d3ca] dark:border-[#302f2f] rounded-[12px] bg-[#f7f5f0] dark:bg-[#161616] text-[#161616] dark:text-[#efece6] placeholder:text-[#8e8c87]"
             />
           </div>
@@ -119,7 +128,13 @@ export const ReviewSection: React.FC<ReviewSectionProps> = ({
             onClick={handleSave}
             className="w-full py-2.5 px-4 rounded-full bg-[#161616] text-[#efece6] dark:bg-[#efece6] dark:text-[#161616] hover:opacity-90 text-xs font-semibold disabled:opacity-60 transition-opacity cursor-pointer"
           >
-            {saving ? 'Хадгалж байна...' : 'Тэмдэглэл хадгалах'}
+            {saving
+              ? lang === 'en'
+                ? 'Saving...'
+                : 'Хадгалж байна...'
+              : lang === 'en'
+                ? 'Save Review'
+                : 'Тэмдэглэл хадгалах'}
           </button>
 
           {feedback && (
@@ -142,11 +157,13 @@ export const ReviewSection: React.FC<ReviewSectionProps> = ({
           {showHistory && (
             <div className="pt-3 border-t border-[#e7e4de] dark:border-[#262523] space-y-2">
               <div className="text-xs font-semibold text-[#161616] dark:text-[#efece6]">
-                Шалгалтын түүх
+                {lang === 'en' ? 'Audit Trail' : 'Шалгалтын түүх'}
               </div>
               {alert.review_history.length === 0 ? (
                 <div className="text-xs text-[#65635e] dark:text-[#8e8c87]">
-                  Одоогоор шалгалтын түүх бүртгэгдээгүй байна.
+                  {lang === 'en'
+                    ? 'No staff actions logged yet.'
+                    : 'Одоогоор шалгалтын түүх бүртгэгдээгүй байна.'}
                 </div>
               ) : (
                 alert.review_history.map((entry, idx) => (
@@ -160,9 +177,16 @@ export const ReviewSection: React.FC<ReviewSectionProps> = ({
                       </span>
                       <StatusBadge status={entry.status} />
                     </div>
-                    <div className="text-[#65635e] dark:text-[#8e8c87]">Шалгасан: {entry.reviewed_by}</div>
+                    <div className="text-[#65635e] dark:text-[#8e8c87]">
+                      {lang === 'en' ? 'Reviewed by:' : 'Шалгасан:'}{' '}
+                      {trText(entry.reviewed_by, lang)}
+                    </div>
                     <div className="text-[#161616] dark:text-[#efece6]">
-                      {entry.notes || 'Тэмдэглэл оруулаагүй'}
+                      {entry.notes
+                        ? trText(entry.notes, lang)
+                        : lang === 'en'
+                          ? 'No notes added'
+                          : 'Тэмдэглэл оруулаагүй'}
                     </div>
                   </div>
                 ))

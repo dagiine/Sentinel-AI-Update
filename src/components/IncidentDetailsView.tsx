@@ -1,6 +1,7 @@
 import React from 'react';
 import { Upload } from 'lucide-react';
-import { ALERT_DISCLAIMER, AlertItem, ReviewStatus, VideoClipItem } from '../data/mockData';
+import { AlertItem, ReviewStatus, VideoClipItem } from '../data/mockData';
+import { trDisclaimer, trReviewStatus, trText, useLang } from '../lib/i18n';
 import { RiskBadge, StatusBadge } from './Badges';
 import { ReviewSection } from './ReviewSection';
 import { VideoClipPlayer } from './VideoClipPlayer';
@@ -42,15 +43,19 @@ export const IncidentDetailsView: React.FC<IncidentDetailsViewProps> = ({
   onBackToMonitoring,
   onOpenUpload,
 }) => {
+  const { lang } = useLang();
+
   if (!activeAlert) {
     return (
       <div className="mx-auto max-w-[1280px] px-5 sm:px-8 lg:px-12 py-8">
         <div className="rounded-[24px] border border-dashed border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] p-10 text-center space-y-4">
           <div className="text-lg font-medium text-[#161616] dark:text-[#efece6]">
-            Одоогоор шалгах үйл явдал алга байна
+            {lang === 'en' ? 'No incident selected' : 'Одоогоор шалгах үйл явдал алга байна'}
           </div>
           <p className="text-xs text-[#65635e] dark:text-[#8e8c87] max-w-[44ch] mx-auto">
-            Шинэ видео бичлэг байршуулж PoseLift загвараар шалгах эсвэл хяналтын хэсэг рүү буцна уу.
+            {lang === 'en'
+              ? 'Upload store footage for AI analysis or return to Live Monitoring.'
+              : 'Шинэ видео бичлэг байршуулж PoseLift загвараар шалгах эсвэл хяналтын хэсэг рүү буцна уу.'}
           </p>
           <div className="flex flex-wrap justify-center gap-2.5">
             <button
@@ -59,14 +64,14 @@ export const IncidentDetailsView: React.FC<IncidentDetailsViewProps> = ({
               className="rounded-full bg-[#161616] text-[#efece6] dark:bg-[#efece6] dark:text-[#161616] px-4 py-2 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Upload className="w-3.5 h-3.5" />
-              <span>Бичлэг шалгах</span>
+              <span>{lang === 'en' ? 'Analyze Video' : 'Бичлэг шалгах'}</span>
             </button>
             <button
               type="button"
               onClick={onBackToMonitoring}
               className="rounded-full border border-[#d7d3ca] dark:border-[#302f2f] bg-[#f7f5f0] dark:bg-[#161616] px-4 py-2 text-xs font-semibold text-[#161616] dark:text-[#efece6] cursor-pointer"
             >
-              Хяналт руу буцах
+              {lang === 'en' ? 'Back to Live Monitoring' : 'Хяналт руу буцах'}
             </button>
           </div>
         </div>
@@ -81,10 +86,10 @@ export const IncidentDetailsView: React.FC<IncidentDetailsViewProps> = ({
       <div className="flex flex-wrap justify-between items-end gap-2 pb-4 border-b border-[#d7d3ca] dark:border-[#262523]">
         <div>
           <div className="text-xs font-semibold uppercase tracking-[0.14em] text-[#65635e] dark:text-[#8e8c87]">
-            Үйл явдлын шинжилгээ
+            {lang === 'en' ? 'Clip Review' : 'Үйл явдлын шинжилгээ'}
           </div>
           <h1 className="mt-1.5 text-2xl sm:text-3xl font-medium tracking-[-0.04em] text-[#161616] dark:text-[#efece6]">
-            Үйл явдлын түүх ба бичлэг шалгалт
+            {lang === 'en' ? 'Incident Playback & Review' : 'Үйл явдлын түүх ба бичлэг шалгалт'}
           </h1>
         </div>
         <button
@@ -92,7 +97,7 @@ export const IncidentDetailsView: React.FC<IncidentDetailsViewProps> = ({
           onClick={onBackToAlerts}
           className="rounded-full border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#161616] hover:border-[#8e8c87] px-4 py-2 text-xs font-semibold text-[#161616] dark:text-[#efece6] transition-colors cursor-pointer"
         >
-          ← Анхааруулга руу буцах
+          {lang === 'en' ? '← Back to Incident Log' : '← Анхааруулга руу буцах'}
         </button>
       </div>
 
@@ -103,7 +108,7 @@ export const IncidentDetailsView: React.FC<IncidentDetailsViewProps> = ({
           onClick={() => currentIdx > 0 && onSelectAlert(sortedAlerts[currentIdx - 1].alert_id)}
           className="rounded-full border border-[#d7d3ca] dark:border-[#302f2f] bg-[#f7f5f0] dark:bg-[#161616] px-4 py-2 disabled:opacity-40 text-xs font-semibold text-[#161616] dark:text-[#efece6] whitespace-nowrap cursor-pointer"
         >
-          ← Өмнөх
+          {lang === 'en' ? '← Previous' : '← Өмнөх'}
         </button>
         <select
           value={activeAlert.alert_id}
@@ -112,7 +117,8 @@ export const IncidentDetailsView: React.FC<IncidentDetailsViewProps> = ({
         >
           {sortedAlerts.map((a) => (
             <option key={a.alert_id} value={a.alert_id}>
-              {a.alert_id} — {a.timestamp} · {a.camera_name || a.camera_id} ({a.review_status})
+              {a.alert_id} — {a.timestamp} · {trText(a.camera_name || a.camera_id, lang)} (
+              {trReviewStatus(a.review_status, lang)})
             </option>
           ))}
         </select>
@@ -125,7 +131,7 @@ export const IncidentDetailsView: React.FC<IncidentDetailsViewProps> = ({
           }
           className="rounded-full border border-[#d7d3ca] dark:border-[#302f2f] bg-[#f7f5f0] dark:bg-[#161616] px-4 py-2 disabled:opacity-40 text-xs font-semibold text-[#161616] dark:text-[#efece6] whitespace-nowrap cursor-pointer"
         >
-          Дараах →
+          {lang === 'en' ? 'Next →' : 'Дараах →'}
         </button>
       </div>
 
@@ -154,7 +160,7 @@ export const IncidentDetailsView: React.FC<IncidentDetailsViewProps> = ({
           <div className="rounded-[20px] border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] p-4 space-y-3">
             <div className="flex items-center justify-between pb-2.5 border-b border-[#e7e4de] dark:border-[#262523]">
               <span className="text-sm font-semibold text-[#161616] dark:text-[#efece6]">
-                Үйл явдлын мэдээлэл
+                {lang === 'en' ? 'Incident Details' : 'Үйл явдлын мэдээлэл'}
               </span>
               <div className="flex gap-3">
                 <RiskBadge risk={activeAlert.risk_level} />
@@ -169,20 +175,29 @@ export const IncidentDetailsView: React.FC<IncidentDetailsViewProps> = ({
                 </strong>
               </div>
               <div>
-                <span className="text-[#65635e] dark:text-[#8e8c87]">Камер:</span>{' '}
+                <span className="text-[#65635e] dark:text-[#8e8c87]">
+                  {lang === 'en' ? 'Camera:' : 'Камер:'}
+                </span>{' '}
                 <strong className="text-[#161616] dark:text-[#efece6]">
-                  {activeAlert.camera_name ||
-                    `${activeAlert.camera_id} — ${activeAlert.camera_location}`}
+                  {trText(
+                    activeAlert.camera_name ||
+                      `${activeAlert.camera_id} — ${activeAlert.camera_location}`,
+                    lang
+                  )}
                 </strong>
               </div>
               <div>
-                <span className="text-[#65635e] dark:text-[#8e8c87]">Илэрсэн цаг:</span>{' '}
+                <span className="text-[#65635e] dark:text-[#8e8c87]">
+                  {lang === 'en' ? 'Timestamp:' : 'Илэрсэн цаг:'}
+                </span>{' '}
                 <strong className="font-mono-tabular text-[#161616] dark:text-[#efece6]">
                   {activeAlert.timestamp}
                 </strong>
               </div>
               <div>
-                <span className="text-[#65635e] dark:text-[#8e8c87]">AI үнэлгээ:</span>{' '}
+                <span className="text-[#65635e] dark:text-[#8e8c87]">
+                  {lang === 'en' ? 'Confidence:' : 'AI үнэлгээ:'}
+                </span>{' '}
                 <strong className="font-mono-tabular text-[#ba3d2c] dark:text-[#ed5145]">
                   {Math.round(activeAlert.ml_score * 100)}%
                 </strong>
@@ -190,52 +205,66 @@ export const IncidentDetailsView: React.FC<IncidentDetailsViewProps> = ({
             </div>
             <div className="pt-2.5 border-t border-[#e7e4de] dark:border-[#262523] text-xs space-y-1.5 text-[#5e5c57] dark:text-[#bfbcb7]">
               <div>
-                <strong className="text-[#161616] dark:text-[#efece6]">Товч тайлбар:</strong>{' '}
-                {activeAlert.movement_summary}
+                <strong className="text-[#161616] dark:text-[#efece6]">
+                  {lang === 'en' ? 'Summary:' : 'Товч тайлбар:'}
+                </strong>{' '}
+                {trText(activeAlert.movement_summary, lang)}
               </div>
               <div>
-                <strong className="text-[#161616] dark:text-[#efece6]">Биеийн чиглэл:</strong>{' '}
-                {activeAlert.movement_features.body_orientation_changes}
+                <strong className="text-[#161616] dark:text-[#efece6]">
+                  {lang === 'en' ? 'Torso pivot:' : 'Биеийн чиглэл:'}
+                </strong>{' '}
+                {lang === 'en'
+                  ? `Torso/shoulder orientation shifted ${activeAlert.movement_features.orientation_changes_count} time(s) inside the ${activeAlert.movement_features.sequence_duration_sec.toFixed(1)}s window.`
+                  : activeAlert.movement_features.body_orientation_changes}
               </div>
               <div>
-                <strong className="text-[#161616] dark:text-[#efece6]">Гарын байрлал:</strong>{' '}
-                {activeAlert.movement_features.hand_position_changes}
+                <strong className="text-[#161616] dark:text-[#efece6]">
+                  {lang === 'en' ? 'Hand reach:' : 'Гарын байрлал:'}
+                </strong>{' '}
+                {lang === 'en'
+                  ? `Active hand trajectory displacement lasted ${activeAlert.movement_features.hand_duration_sec.toFixed(1)}s.`
+                  : activeAlert.movement_features.hand_position_changes}
               </div>
               <div>
-                <strong className="text-[#161616] dark:text-[#efece6]">Хугацаа:</strong>{' '}
-                {activeAlert.movement_features.movement_duration}
+                <strong className="text-[#161616] dark:text-[#efece6]">
+                  {lang === 'en' ? 'Duration:' : 'Хугацаа:'}
+                </strong>{' '}
+                {trText(activeAlert.movement_features.movement_duration, lang)}
               </div>
             </div>
             <div className="text-[11px] text-[#65635e] dark:text-[#8e8c87] bg-[#f7f5f0] dark:bg-[#161616] border border-[#e7e4de] dark:border-[#262523] rounded-[12px] px-3 py-2">
-              {ALERT_DISCLAIMER}
+              {trDisclaimer(lang)}
             </div>
           </div>
 
           <div className="rounded-[20px] border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] p-4 space-y-2.5">
             <div className="text-sm font-semibold text-[#161616] dark:text-[#efece6] pb-2 border-b border-[#e7e4de] dark:border-[#262523]">
-              AI тайлбар ба бичлэгийн цагийн дараалал
+              {lang === 'en'
+                ? 'AI Summary & Event Timeline'
+                : 'AI тайлбар ба бичлэгийн цагийн дараалал'}
             </div>
             <p className="text-xs text-[#5e5c57] dark:text-[#bfbcb7] leading-relaxed">
-              {activeAlert.genai_explanation}
+              {trText(activeAlert.genai_explanation, lang)}
             </p>
             <div className="pt-2.5 border-t border-[#e7e4de] dark:border-[#262523] space-y-1.5 text-xs text-[#5e5c57] dark:text-[#bfbcb7]">
               <div>
                 <span className="font-mono-tabular font-semibold text-[#161616] dark:text-[#efece6]">
-                  -5.0с – 0.0с:
+                  {lang === 'en' ? '-5.0s – 0.0s:' : '-5.0с – 0.0с:'}
                 </span>{' '}
-                Үйл явдлын өмнөх хэсэг
+                {lang === 'en' ? 'Approach & context' : 'Үйл явдлын өмнөх хэсэг'}
               </div>
               <div>
                 <span className="font-mono-tabular font-semibold text-[#ba3d2c] dark:text-[#ed5145]">
-                  0.0с – 3.0с:
+                  {lang === 'en' ? '0.0s – 3.0s:' : '0.0с – 3.0с:'}
                 </span>{' '}
-                Хөдөлгөөний хэв маяг илэрсэн хэсэг
+                {lang === 'en' ? 'Suspicious action flagged' : 'Хөдөлгөөний хэв маяг илэрсэн хэсэг'}
               </div>
               <div>
                 <span className="font-mono-tabular font-semibold text-[#161616] dark:text-[#efece6]">
-                  3.0с – +5.0с:
+                  {lang === 'en' ? '3.0s – +5.0s:' : '3.0с – +5.0с:'}
                 </span>{' '}
-                Үйл явдлын дараах хэсэг
+                {lang === 'en' ? 'Follow-through & exit' : 'Үйл явдлын дараах хэсэг'}
               </div>
             </div>
           </div>
@@ -245,10 +274,12 @@ export const IncidentDetailsView: React.FC<IncidentDetailsViewProps> = ({
       <div className="pt-4 border-t border-[#d7d3ca] dark:border-[#262523]">
         <div className="flex justify-between items-baseline mb-3">
           <span className="text-sm font-semibold text-[#161616] dark:text-[#efece6]">
-            Өмнөх сэжигтэй үйл явдлууд
+            {lang === 'en' ? 'Recent Incidents' : 'Өмнөх сэжигтэй үйл явдлууд'}
           </span>
           <span className="text-xs text-[#65635e] dark:text-[#8e8c87]">
-            Аль ч тохиолдлыг дарж бичлэг рүү шилжинэ
+            {lang === 'en'
+              ? 'Select any incident card to review its clip'
+              : 'Аль ч тохиолдлыг дарж бичлэг рүү шилжинэ'}
           </span>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
@@ -256,13 +287,24 @@ export const IncidentDetailsView: React.FC<IncidentDetailsViewProps> = ({
             const clip = videoClips[hist.video_clip_id];
             const clipBadge =
               clip?.live_frames?.length
-                ? 'Утасны бичлэг'
+                ? lang === 'en'
+                  ? 'Phone Feed'
+                  : 'Утасны бичлэг'
                 : clip?.source_type === 'cctv_clip'
-                  ? 'CCTV бичлэг'
+                  ? lang === 'en'
+                    ? 'CCTV Clip'
+                    : 'CCTV бичлэг'
                   : clip?.source_type === 'demo_clip'
-                    ? 'Demo бичлэг'
-                    : 'Бичлэггүй';
-            const camName = hist.camera_name || `${hist.camera_id} — ${hist.camera_location}`;
+                    ? lang === 'en'
+                      ? 'Sample Clip'
+                      : 'Demo бичлэг'
+                    : lang === 'en'
+                      ? 'No Clip'
+                      : 'Бичлэггүй';
+            const camName = trText(
+              hist.camera_name || `${hist.camera_id} — ${hist.camera_location}`,
+              lang
+            );
             return (
               <div
                 key={hist.alert_id}
@@ -272,7 +314,7 @@ export const IncidentDetailsView: React.FC<IncidentDetailsViewProps> = ({
                   <div className="flex justify-between items-center text-xs text-[#65635e] dark:text-[#8e8c87] mb-2">
                     <span>{clipBadge}</span>
                     <span className="font-mono-tabular font-semibold text-[#161616] dark:text-[#efece6]">
-                      AI {Math.round(hist.ml_score * 100)}%
+                      {lang === 'en' ? 'Confidence' : 'AI'} {Math.round(hist.ml_score * 100)}%
                     </span>
                   </div>
                   <div className="text-sm font-semibold text-[#161616] dark:text-[#efece6]">
@@ -290,7 +332,7 @@ export const IncidentDetailsView: React.FC<IncidentDetailsViewProps> = ({
                   onClick={() => onOpenIncident(hist.alert_id, hist.camera_id)}
                   className="w-full mt-3 py-2 px-3 rounded-full border border-[#d7d3ca] dark:border-[#302f2f] bg-[#f7f5f0] dark:bg-[#161616] hover:border-[#8e8c87] text-xs font-semibold text-[#161616] dark:text-[#efece6] transition-colors cursor-pointer"
                 >
-                  Бичлэг үзэх
+                  {lang === 'en' ? 'View Clip' : 'Бичлэг үзэх'}
                 </button>
               </div>
             );
