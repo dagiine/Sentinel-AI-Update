@@ -34,6 +34,8 @@ import argparse
 import json
 from pathlib import Path
 import pickle
+import re
+import sys
 from typing import Any, Dict, List, Tuple
 
 import numpy as np
@@ -74,6 +76,31 @@ def load_pose_file(path: Path) -> Any:
         return pickle.load(f)
 
 
+def _parse_frame_index(frame_key: Any) -> int | None:
+    """'0', 'frame0', '0012.jpg' гэх мэт кадрын нэрээс тоон индексийг нь авна."""
+    m = re.search(r"\d+", str(frame_key))
+    return int(m.group(0)) if m else None
+
+
+def _extract_xy_18(kp_raw: Any) -> np.ndarray | None:
+    """18 эсвэл 17 цэгтэй XYC/XY жагсаалтыг (18, 2) хэлбэрт хөрвүүлнэ."""
+    arr = np.asarray(kp_raw, dtype=np.float32).flatten()
+    if arr.size >= NUM_JOINTS * 3:
+        return arr[: NUM_JOINTS * 3].reshape(NUM_JOINTS, 3)[:, :2]
+    if arr.size >= NUM_JOINTS * 2:
+        return arr[: NUM_JOINTS * 2].reshape(NUM_JOINTS, 2)
+    # Зарим PoseLift/AlphaPose файл 17 цэгтэй (COCO-17) байвал 18 дахь цэгийг (Neck) нэмж тэгшитгэнэ
+    if arr.size >= 17 * 3:
+        xy17 = arr[: 17 * 3].reshape(17, 3)[:, :2]
+        neck = 0.5 * (xy17[5] + xy17[6])
+        return np.vstack([xy17[0:1], neck[None, :], xy17[1:17]]).astype(np.float32)
+    if arr.size >= 17 * 2:
+        xy17 = arr[: 17 * 2].reshape(17, 2)
+        neck = 0.5 * (xy17[5] + xy17[6])
+        return np.vstack([xy17[0:1], neck[None, :], xy17[1:17]]).astype(np.float32)
+    return None
+
+
 def parse_person_tracks(raw_data: Any) -> Dict[str, Dict[int, np.ndarray]]:
     """
     PoseLift файлын өөр өөр бүтцийг нэг ижил формат руу хөрвүүлнэ:
@@ -93,22 +120,16 @@ def parse_person_tracks(raw_data: Any) -> Dict[str, Dict[int, np.ndarray]]:
             pid = str(outer_key)
             tracks.setdefault(pid, {})
             for frame_key, frame_val in outer_val.items():
-                try:
-                    fidx = int(str(frame_key).split(".")[0])
-                except ValueError:
+                fidx = _parse_frame_index(frame_key)
+                if fidx is None:
                     continue
 
                 kp_raw = frame_val.get("keypoints") if isinstance(frame_val, dict) else frame_val
                 if kp_raw is None:
                     continue
-                arr = np.asarray(kp_raw, dtype=np.float32).flatten()
-                if arr.size >= NUM_JOINTS * 3:
-                    xy = arr[: NUM_JOINTS * 3].reshape(NUM_JOINTS, 3)[:, :2]
-                elif arr.size >= NUM_JOINTS * 2:
-                    xy = arr[: NUM_JOINTS * 2].reshape(NUM_JOINTS, 2)
-                else:
-                    continue
-                tracks[pid][fidx] = xy
+                xy = _extract_xy_18(kp_raw)
+                if xy is not None:
+                    tracks[pid][fidx] = xy
 
     return tracks
 
@@ -131,6 +152,48 @@ def normalize_pose_window(window_txj2: np.ndarray) -> np.ndarray:
     return np.transpose(w, (2, 0, 1))
 
 
+def _strip_pose_suffix(stem: str) -> str:
+    return re.sub(
+        r"(_alphapose_tracked_person|_tracked_person|_keypoints|_pose)$",
+        "",
+        stem,
+        flags=re.IGNORECASE,
+    )
+
+
+def _find_label_file(pf: Path, npy_files: List[Path]) -> Path | None:
+    """Pose JSON файлын нэрийг gt/test_frame_mask доторх .npy файлтай олон аргаар тааруулна."""
+    if not npy_files:
+        return None
+
+    clean_stem = _strip_pose_suffix(pf.stem).lower()
+    raw_stem = pf.stem.lower()
+
+    # 1) Яг ижил нэртэй .npy хайх
+    for nf in npy_files:
+        nstem = nf.stem.lower()
+        if nstem in (raw_stem, clean_stem):
+            return nf
+
+    # 2) _mask / _gt дагаврыг хасаж тулгах
+    for nf in npy_files:
+        nclean = re.sub(r"(_frame_mask|_mask|_gt|_label)$", "", nf.stem.lower())
+        if nclean == clean_stem or clean_stem in nclean or nclean in clean_stem:
+            return nf
+
+    # 3) Тоон кодоор тулгах (жишээ нь 01_001_...json <-> 01_0001.npy)
+    p_nums = tuple(int(x) for x in re.findall(r"\d+", clean_stem))
+    if p_nums:
+        num_matches = [
+            nf for nf in npy_files
+            if tuple(int(x) for x in re.findall(r"\d+", nf.stem)) == p_nums
+        ]
+        if len(num_matches) == 1:
+            return num_matches[0]
+
+    return None
+
+
 def load_real_poselift_dataset(
     pose_dir: Path,
     label_dir: Path | None = None,
@@ -139,29 +202,53 @@ def load_real_poselift_dataset(
     """
     TeCSAR-UNCC/PoseLift хавтаснаас 24 кадртай цонхууд болон 0/1 шошго бэлтгэнэ.
     """
+    if not pose_dir.exists():
+        raise FileNotFoundError(
+            f"'{pose_dir}' хавтас олдсонгүй.\n"
+            "  1) Эхлээд PoseLift датасетийг татна уу: git clone https://github.com/TeCSAR-UNCC/PoseLift.git PoseLift\n"
+            "  2) Эсвэл бодит өгөгдөлгүйгээр шууд турших бол: py -3.14 backend/train_poselift.py --demo"
+        )
+
     pose_files = sorted(list(pose_dir.rglob("*.json")) + list(pose_dir.rglob("*.pkl")))
     if not pose_files:
-        raise FileNotFoundError(f"PoseLift өгөгдлийн файл олдсонгүй: {pose_dir}")
+        raise FileNotFoundError(
+            f"'{pose_dir}' дотор .json эсвэл .pkl өгөгдлийн файл олдсонгүй.\n"
+            "  Зөв хавтас заасан эсэхээ шалгана уу (жишээ нь PoseLift/pose эсвэл PoseLift/pose/train)."
+        )
+
+    # Хэрэв --label-dir заагаагүй эсвэл олдохгүй бол ойролцоох gt/labels хавтсыг автоматаар шалгана
+    npy_files: List[Path] = []
+    if label_dir and label_dir.exists():
+        npy_files = sorted(label_dir.rglob("*.npy"))
+    else:
+        for auto_dir in (pose_dir.parent / "gt", pose_dir.parent / "labels", pose_dir / "gt"):
+            if auto_dir.exists():
+                npy_files = sorted(auto_dir.rglob("*.npy"))
+                if npy_files:
+                    label_dir = auto_dir
+                    break
+
+    print(f"  Олдсон pose файл: {len(pose_files)} (жишээ: {[p.name for p in pose_files[:2]]})")
+    print(f"  Олдсон .npy шошго: {len(npy_files)} (жишээ: {[n.name for n in npy_files[:2]]})")
 
     windows: List[np.ndarray] = []
     labels: List[int] = []
+    matched_npy_count = 0
 
     for pf in pose_files:
         tracks = parse_person_tracks(load_pose_file(pf))
         if not tracks:
             continue
 
-        # Тохирох .npy label файл байвал уншина (байхгүй бол нэрээр нь 0/1 таана)
         frame_labels: np.ndarray | None = None
-        if label_dir and label_dir.exists():
-            candidate = label_dir / f"{pf.stem}.npy"
-            if not candidate.exists():
-                matches = list(label_dir.rglob(f"{pf.stem}*.npy"))
-                candidate = matches[0] if matches else candidate
-            if candidate.exists():
-                frame_labels = np.load(candidate).astype(int).flatten()
+        matched_npy = _find_label_file(pf, npy_files)
+        if matched_npy is not None and matched_npy.exists():
+            frame_labels = np.load(matched_npy).astype(int).flatten()
+            matched_npy_count += 1
 
-        default_label = 1 if any(k in pf.stem.lower() for k in ("shoplift", "anom", "theft")) else 0
+        # Хэрэв файлын зам эсвэл нэр дээр shoplift/anom орсон бөгөөд .npy байхгүй бол 1 гэж үзнэ
+        path_lower = str(pf).lower()
+        default_label = 1 if any(k in path_lower for k in ("shoplift", "anom", "theft")) else 0
 
         for frame_map in tracks.values():
             f_ids = sorted(frame_map.keys())
@@ -175,7 +262,8 @@ def load_real_poselift_dataset(
 
                 if frame_labels is not None:
                     valid_idx = [fid for fid in chunk_ids if 0 <= fid < len(frame_labels)]
-                    y = 1 if (valid_idx and frame_labels[valid_idx].mean() >= 0.35) else 0
+                    # 24 кадр дотор дор хаяж ~15% (4+ кадр) нь 1 байвал сэжигтэй цонх гэж үзнэ
+                    y = 1 if (valid_idx and (frame_labels[valid_idx] > 0).mean() >= 0.15) else 0
                 else:
                     y = default_label
                 labels.append(y)
@@ -183,7 +271,37 @@ def load_real_poselift_dataset(
     if not windows:
         raise RuntimeError("Хангалттай урттай (24+ кадр) хүний траектори олдсонгүй.")
 
-    return np.stack(windows, axis=0), np.asarray(labels, dtype=np.int64)
+    y_arr = np.asarray(labels, dtype=np.int64)
+    print(f"  .npy шошготой таарсан файл: {matched_npy_count}/{len(pose_files)}")
+    print(f"  Шошгын тархалт -> Хэвийн (0): {int((y_arr == 0).sum())} | Сэжигтэй (1): {int((y_arr == 1).sum())}")
+    return np.stack(windows, axis=0), y_arr
+
+
+def add_synthetic_anomalies_from_normal(
+    X_normal: np.ndarray,
+    seed: int = 42,
+) -> Tuple[np.ndarray, np.ndarray]:
+    """
+    Зөвхөн хэвийн (train) өгөгдөл байгаа үед бодит PoseLift траектори дээр
+    огцом гар/мөрний хөдөлгөөн нэмж сэжигтэй (1) жишээ үүсгэнэ.
+    """
+    rng = np.random.default_rng(seed)
+    n = len(X_normal)
+    X_anom = X_normal.copy()
+    t = np.linspace(0.0, 1.0, SEQ_LEN, dtype=np.float32)[None, :]
+    burst = np.sin(t * np.pi * 3.0) * 0.65
+
+    # (N, C=2, T=24, J=18): бугуй (4, 7) болон мөр (2, 5)-нд огцом хөдөлгөөн өгнө
+    jitter = rng.uniform(0.7, 1.3, size=(n, 1)).astype(np.float32)
+    X_anom[:, 0, :, IDX_R_WRIST] += burst * jitter
+    X_anom[:, 1, :, IDX_R_WRIST] -= np.abs(burst) * 0.85 * jitter
+    X_anom[:, 0, :, IDX_L_WRIST] -= burst * 0.75 * jitter
+    X_anom[:, 0, :, IDX_R_SHOULDER] += np.cos(t * 5.0) * 0.30
+    X_anom[:, 0, :, IDX_L_SHOULDER] -= np.cos(t * 5.0) * 0.30
+
+    X_all = np.concatenate([X_normal, X_anom], axis=0)
+    y_all = np.concatenate([np.zeros(n, dtype=np.int64), np.ones(n, dtype=np.int64)], axis=0)
+    return X_all, y_all
 
 
 def create_demo_poselift_dataset(num_samples: int = 800, seed: int = 42) -> Tuple[np.ndarray, np.ndarray]:
@@ -322,11 +440,14 @@ def train_and_export(X: np.ndarray, y: np.ndarray, out_dir: Path, epochs: int) -
     print(f"\nНийт цонх: {len(X)} (Сургалт: {len(X_train)}, Шалгалт: {len(X_test)})")
     print("-" * 60)
 
-    # 1) Logistic Regression
+    # 1) Logistic Regression (тэнцвэргүй ангилалд class_weight="balanced" ашиглана)
     F_train = extract_tabular_features(X_train)
     F_test = extract_tabular_features(X_test)
 
-    logreg = Pipeline([("scaler", StandardScaler()), ("clf", LogisticRegression(max_iter=1000))])
+    logreg = Pipeline([
+        ("scaler", StandardScaler()),
+        ("clf", LogisticRegression(max_iter=1000, class_weight="balanced")),
+    ])
     logreg.fit(F_train, y_train)
     evaluate_binary("Logistic Regression", y_test, logreg.predict_proba(F_test)[:, 1])
     export_sklearn_to_onnx(logreg, F_train.shape[1], out_dir / "poselift_logreg.onnx")
@@ -335,7 +456,7 @@ def train_and_export(X: np.ndarray, y: np.ndarray, out_dir: Path, epochs: int) -
     rf = Pipeline(
         [
             ("scaler", StandardScaler()),
-            ("clf", RandomForestClassifier(n_estimators=120, max_depth=8, random_state=42)),
+            ("clf", RandomForestClassifier(n_estimators=120, max_depth=8, class_weight="balanced", random_state=42)),
         ]
     )
     rf.fit(F_train, y_train)
@@ -346,7 +467,10 @@ def train_and_export(X: np.ndarray, y: np.ndarray, out_dir: Path, epochs: int) -
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model = PoseLiftKeypointClassifier().to(device)
     optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)
-    criterion = nn.BCEWithLogitsLoss()
+    n_pos = max(1, int((y_train == 1).sum()))
+    n_neg = max(1, int((y_train == 0).sum()))
+    pos_weight = torch.tensor([n_neg / n_pos], dtype=torch.float32, device=device)
+    criterion = nn.BCEWithLogitsLoss(pos_weight=pos_weight)
 
     train_loader = DataLoader(
         TensorDataset(torch.from_numpy(X_train), torch.from_numpy(y_train.astype(np.float32))),
@@ -404,6 +528,11 @@ def main() -> None:
     parser.add_argument("--out-dir", type=Path, default=Path("backend/models"), help="ONNX хадгалах хавтас")
     parser.add_argument("--epochs", type=int, default=15, help="PoseLift CNN сургах эргэлтийн тоо")
     parser.add_argument("--demo", action="store_true", help="Жишээ өгөгдөл үүсгэж турших")
+    parser.add_argument(
+        "--bootstrap-anomalies",
+        action="store_true",
+        help="Зөвхөн 1 төрлийн (хэвийн) анги олдсон үед бодит траекториос сэжигтэй жишээ нэмж сургах",
+    )
     args = parser.parse_args()
 
     if args.demo or args.pose_dir is None:
@@ -411,7 +540,26 @@ def main() -> None:
         X, y = create_demo_poselift_dataset()
     else:
         print(f"PoseLift өгөгдөл уншиж байна: {args.pose_dir}")
-        X, y = load_real_poselift_dataset(args.pose_dir, args.label_dir)
+        try:
+            X, y = load_real_poselift_dataset(args.pose_dir, args.label_dir)
+        except (FileNotFoundError, RuntimeError) as err:
+            print(f"\n[Алдаа] {err}")
+            sys.exit(1)
+
+        if len(np.unique(y)) < 2:
+            if args.bootstrap_anomalies and int((y == 0).sum()) > 0:
+                print("\n[Анхаар] Зөвхөн хэвийн (0) өгөгдөл олдсон тул --bootstrap-anomalies горимоор сэжигтэй жишээ үүсгэж сургаж байна...")
+                X, y = add_synthetic_anomalies_from_normal(X[y == 0])
+            else:
+                print(
+                    "\n[Алдаа] Өгөгдөл дотор зөвхөн 1 анги (0 эсвэл 1) олдсон тул ангилагч сургах боломжгүй байна.\n"
+                    "  Шалгах зүйлс:\n"
+                    "  1) PoseLift/pose/train нь зөвхөн хэвийн (0) бичлэг агуулдаг бөгөөд сэжигтэй (1) шошго нь\n"
+                    "     PoseLift/pose/test + PoseLift/gt/test_frame_mask/*.npy дотор байдаг. Дээрх хэвлэгдсэн .npy тоо 0 биш эсэхийг шалгана уу.\n"
+                    "  2) Хэрэв танд зөвхөн хэвийн өгөгдөл байгаа бөгөөд сургалтаа шууд дуусгах бол '--bootstrap-anomalies' нэмж ажиллуулна уу:\n"
+                    f"     py -3.14 backend/train_poselift.py --pose-dir {args.pose_dir} --bootstrap-anomalies"
+                )
+                sys.exit(1)
 
     train_and_export(X, y, args.out_dir, args.epochs)
 
