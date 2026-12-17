@@ -68,6 +68,38 @@ setInterval(() => {
 
 async function startServer() {
   const app = express();
+  // Same-origin proxy to the local STG-NF Python service.
+  // Keep the Python service bound to localhost during development.
+  app.post('/api/ml/analyze-video', express.raw({type:'application/octet-stream', limit:'100mb'}), async (req, res) => {
+    if (!Buffer.isBuffer(req.body)) {res.status(415).json({detail:'Expected video bytes'}); return;}
+    try {
+      const origin = process.env.SENTINEL_ML_ORIGIN || 'http://127.0.0.1:8000';
+      const url = new URL('/api/ml/analyze-video', origin);
+      url.searchParams.set('ext', String(req.query.ext || 'mp4'));
+      const upstream = await fetch(url, {method:'POST', headers:{'Content-Type':'application/octet-stream'},
+        body: new Uint8Array(req.body), signal: AbortSignal.timeout(900000)});
+      res.status(upstream.status).type('application/json').send(await upstream.text());
+    } catch {res.status(503).json({detail:'Video analysis backend unavailable or timed out'});}
+  });
+  app.use('/api/ml', express.json({ limit: '8mb' }));
+  app.post('/api/ml/analyze-tracks', async (req, res) => {
+    try {
+      const origin = process.env.SENTINEL_ML_ORIGIN || 'http://127.0.0.1:8000';
+      const upstream = await fetch(new URL('/api/ml/analyze-tracks', origin), {
+        method: 'POST', headers: {'Content-Type':'application/json'},
+        body: JSON.stringify(req.body), signal: AbortSignal.timeout(120000),
+      });
+      res.status(upstream.status).type('application/json').send(await upstream.text());
+    } catch {
+      res.status(503).json({detail:'STG-NF Python backend is unavailable'});
+    }
+  });
+  app.get('/api/ml/health', async (_req,res) => {
+    try {
+      const upstream = await fetch(new URL('/api/ml/health', process.env.SENTINEL_ML_ORIGIN || 'http://127.0.0.1:8000'), {signal:AbortSignal.timeout(30000)});
+      res.status(upstream.status).type('application/json').send(await upstream.text());
+    } catch {res.status(503).json({detail:'STG-NF Python backend is unavailable'});}
+  });
   app.use(express.json({ limit: '1mb' }));
 
   // Vercel гэх мэт өөр домэйноос /api/pairing/* дуудах боломж олгох CORS тохиргоо

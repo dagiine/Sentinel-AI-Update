@@ -81,8 +81,8 @@ export interface AlertItem {
   camera_location: string;
   video_clip_id: string;
   ml_score: number;
-  logistic_regression_score: number;
-  random_forest_score: number;
+  logistic_regression_score: number | null;
+  random_forest_score: number | null;
   risk_level: RiskLevel;
   review_status: ReviewStatus;
   is_new: boolean;

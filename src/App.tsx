@@ -16,14 +16,11 @@ import { onAuthStateChanged, User } from 'firebase/auth';
 import {
   AlertItem,
   CameraItem,
-  INITIAL_ALERTS,
   INITIAL_CAMERAS,
-  INITIAL_VIDEO_CLIPS,
   PageKey,
   ReviewStatus,
   TimelineEvent,
   VideoClipItem,
-  createSimulatedAlert,
   formatNowTimestamp,
 } from './data/mockData';
 import { LanguageProvider, trDisclaimer, useLang } from './lib/i18n';
@@ -94,15 +91,13 @@ function SentinelDashboardApp() {
 
   // 3. Камер ба Анхааруулгын өгөгдөл (Зочин = demo өгөгдөл, Нэвтэрсэн = Firestore өгөгдөл)
   const [demoCameras, setDemoCameras] = useState<CameraItem[]>(() =>
-    structuredClone(INITIAL_CAMERAS)
+    structuredClone(INITIAL_CAMERAS).map(c => ({...c, motion_status: "Демо камер", timeline: []}))
   );
   const [registeredCameras, setRegisteredCameras] = useState<CameraItem[]>([]);
-  const [baseAlerts, setBaseAlerts] = useState<AlertItem[]>(() => structuredClone(INITIAL_ALERTS));
+  const [baseAlerts, setBaseAlerts] = useState<AlertItem[]>([]);
   const [userSessionAlerts, setUserSessionAlerts] = useState<AlertItem[]>([]);
   const [savedReviews, setSavedReviews] = useState<SavedAlertReview[]>([]);
-  const [videoClips, setVideoClips] = useState<Record<string, VideoClipItem>>(() =>
-    structuredClone(INITIAL_VIDEO_CLIPS)
-  );
+  const [videoClips, setVideoClips] = useState<Record<string, VideoClipItem>>({});
 
   // 4. Хуудас ба сонгосон камер / үйл явдал
   const [currentPage, setCurrentPage] = useState<PageKey>(() => {
@@ -183,6 +178,7 @@ function SentinelDashboardApp() {
     threshold: liveAiThreshold,
     setThreshold: setLiveAiThreshold,
     liveScore: liveAiScore,
+    liveStatus: liveAiStatus,
     liveRisk: liveAiRisk,
   } = useLiveCameraAnalyzer({
     phoneLiveConnected,
@@ -247,21 +243,13 @@ function SentinelDashboardApp() {
       name: `CAM-MOBILE — ${phoneCamLabel.trim() || phoneDeviceName}`,
       location: phoneDeviceName || 'Утасны камер',
       status: 'Онлайн',
-      motion_status: liveAiScore >= liveAiThreshold ? 'Анхааруулгатай' : 'Хэвийн',
+      motion_status: liveAiStatus,
       fps: 15,
       resolution: '640x360',
       last_frame_time: 'Шууд урсгал',
       sourceType: 'webrtc',
       isRegistered: false,
-      timeline: [
-        ...livePhoneTimeline,
-        {
-          time: formatNowTimestamp().slice(11),
-          event: `${phoneDeviceName} төхөөрөмж QR холболтоор шууд дамжуулж эхэллээ`,
-          score: 0.14,
-          risk: 'Бага',
-        },
-      ],
+      timeline: livePhoneTimeline,
     };
     return [liveMobileCam, ...base.filter((c) => c.camera_id !== 'CAM-MOBILE')];
   }, [
@@ -273,6 +261,7 @@ function SentinelDashboardApp() {
     phoneDeviceName,
     liveAiScore,
     liveAiThreshold,
+    liveAiStatus,
     livePhoneTimeline,
   ]);
 
@@ -307,8 +296,8 @@ function SentinelDashboardApp() {
           camera_location: r.cameraLocation,
           video_clip_id: '',
           ml_score: r.mlScore,
-          logistic_regression_score: Number(Math.max(0.35, r.mlScore - 0.04).toFixed(2)),
-          random_forest_score: Number(Math.min(0.98, r.mlScore + 0.03).toFixed(2)),
+          logistic_regression_score: null,
+          random_forest_score: null,
           risk_level: r.riskLevel,
           review_status: r.reviewStatus,
           is_new: r.reviewStatus === 'Шалгах шаардлагатай',
@@ -688,74 +677,8 @@ function SentinelDashboardApp() {
     }
   };
 
-  const handleSimulateDetection = (camId: string, openIncidentDirectly = false) => {
-    const cam = cameras.find((c) => c.camera_id === camId) ??
-      cameras[0] ?? {
-        camera_id: 'DEMO-01',
-        name: 'DEMO-01 — Симуляци суваг',
-        location: 'Симуляци',
-        status: 'Онлайн' as const,
-      };
-
-    const { alert: newAlert, videoClip: newClip } = createSimulatedAlert(
-      cam.camera_id,
-      cam.location,
-      alerts.length,
-      cam.status,
-      cam.name
-    );
-
-    if (user) {
-      setUserSessionAlerts((prev) => [newAlert, ...prev]);
-      void upsertAlertReviewInDb(
-        user.uid,
-        newAlert,
-        newAlert.review_status,
-        newAlert.employee_notes,
-        newAlert.timestamp
-      ).catch((err) => console.error('Save alert error:', err));
-    } else {
-      setBaseAlerts((prev) => [newAlert, ...prev]);
-    }
-
-    setVideoClips((prev) => ({ ...prev, [newClip.clip_id]: newClip }));
-    setSelectedAlertId(newAlert.alert_id);
-    setSeenPopupAlertIds((prev) =>
-      prev.includes(newAlert.alert_id) ? prev : [...prev, newAlert.alert_id]
-    );
-
-    const hms = nowDisplay.slice(11);
-    setDemoCameras((prev) =>
-      prev.map((c) =>
-        c.camera_id === cam.camera_id
-          ? {
-              ...c,
-              motion_status: 'Анхааруулгатай',
-              last_frame_time: nowDisplay,
-              timeline: [
-                {
-                  time: hms,
-                  event: `[Жишээ] ${newAlert.movement_summary} (${newAlert.alert_id})`,
-                  score: newAlert.ml_score,
-                  risk: newAlert.risk_level,
-                },
-                ...c.timeline,
-              ],
-            }
-          : c
-      )
-    );
-
-    if (openIncidentDirectly) {
-      setScrubSec(newClip.event_offset_sec);
-      setIsPlayingEvidence(false);
-      setActivePopupAlertId(null);
-      setCurrentPage('incident_details');
-    } else {
-      setPopupPlayClip(false);
-      setPopupScrubSec(newClip.event_offset_sec);
-      setActivePopupAlertId(newAlert.alert_id);
-    }
+  const handleSimulateDetection = (_camId: string, _openIncidentDirectly = false) => {
+    setOpenUploadDialog(true);
   };
 
   const handleOpenIncident = (alertId: string, camId?: string) => {
@@ -1147,6 +1070,7 @@ function SentinelDashboardApp() {
             phoneLiveFrameUrl={phoneLiveFrameUrl}
             liveAiEnabled={liveAiEnabled}
             liveAiScore={liveAiScore}
+            liveAiStatus={liveAiStatus}
             liveAiRisk={liveAiRisk}
             liveAiThreshold={liveAiThreshold}
             onToggleLiveAi={() => setLiveAiEnabled((prev) => !prev)}
@@ -1241,9 +1165,9 @@ function SentinelDashboardApp() {
             onApiBaseUrlChange={setApiBaseUrl}
             onCheckHealth={handleCheckBackendHealth}
             onResetDemo={() => {
-              setDemoCameras(structuredClone(INITIAL_CAMERAS));
-              setBaseAlerts(structuredClone(INITIAL_ALERTS));
-              setVideoClips(structuredClone(INITIAL_VIDEO_CLIPS));
+              setDemoCameras(structuredClone(INITIAL_CAMERAS).map(c => ({...c, motion_status: "Демо камер", timeline: []})));
+              setBaseAlerts([]);
+              setVideoClips({});
               setSelectedCameraId('CAM-01');
               setSelectedAlertId('INC-2026-114');
               setSeenPopupAlertIds([]);

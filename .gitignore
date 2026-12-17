@@ -1,8 +1,30 @@
+# Node.js
 node_modules/
 build/
 dist/
 coverage/
+
+# System files
 .DS_Store
+Thumbs.db
 *.log
+
+# Environment variables
 .env*
 !.env.example
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Archives
+*.zip
+
+# Pose estimation model
+yolo11n-pose.pt
+
+# Vercel
+.vercel/

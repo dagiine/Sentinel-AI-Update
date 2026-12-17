@@ -32,6 +32,7 @@ import struct
 import ast
 
 from backend.ai_inference import AIInferenceManager
+from backend.stg_nf_api import router as stg_nf_router
 from backend.webrtc_receiver import (
     AIORTC_AVAILABLE,
     WebRTCReceiverManager,
@@ -153,6 +154,7 @@ def _load_poselift_initial_state() -> Dict[str, Any]:
 
 
 app = FastAPI(title="SENTINEL AI WebRTC & AI Inference Server", version="2.0.0")
+app.include_router(stg_nf_router)
 
 _allowed_origins_env = os.environ.get(
     "SENTINEL_ALLOWED_ORIGINS",
@@ -170,9 +172,9 @@ app.add_middleware(
 
 # Үндсэн камер, анхааруулга ба PoseLift test клипийн төлөв
 _initial_state = _load_poselift_initial_state()
-_alerts: List[Dict[str, Any]] = _initial_state["alerts"]
-_cameras: List[Dict[str, Any]] = _initial_state["cameras"]
-_video_clips: Dict[str, Dict[str, Any]] = _initial_state["video_clips"]
+_alerts: List[Dict[str, Any]] = []
+_cameras: List[Dict[str, Any]] = [{**c, "motion_status": "Демо камер", "timeline": []} for c in _initial_state["cameras"]]
+_video_clips: Dict[str, Dict[str, Any]] = {}
 
 # Утасны холболт болон WebRTC/AI удирдлагын санах ой
 # Аюулгүй байдал: Нууц token-ийг хэзээ ч ил хадгалахгүй, зөвхөн SHA-256 hash хадгална.

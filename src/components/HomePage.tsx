@@ -492,7 +492,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                         onClick={onSimulateAndInspect}
                         className="font-mono-tabular text-xs font-medium text-[#161616] dark:text-[#a5efd9] hover:underline cursor-pointer"
                       >
-                        {lang === 'en' ? 'Run sample alert →' : 'Жишээ илрүүлэлт турших →'}
+                        {lang === 'en' ? 'Analyze Video →' : 'Видео шинжлэх →'}
                       </button>
                     </div>
 

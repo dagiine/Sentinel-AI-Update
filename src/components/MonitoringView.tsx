@@ -27,8 +27,9 @@ interface MonitoringViewProps {
   phoneLiveStream: MediaStream | null;
   phoneLiveFrameUrl: string | null;
   liveAiEnabled?: boolean;
-  liveAiScore?: number;
-  liveAiRisk?: RiskLevel;
+  liveAiScore?: number | null;
+  liveAiStatus?: string;
+  liveAiRisk?: RiskLevel | null;
   liveAiThreshold?: number;
   onToggleLiveAi?: () => void;
   onChangeLiveAiThreshold?: (val: number) => void;
@@ -58,8 +59,9 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
   phoneLiveStream,
   phoneLiveFrameUrl,
   liveAiEnabled = true,
-  liveAiScore = 0.12,
-  liveAiRisk = 'Бага',
+  liveAiScore = null,
+  liveAiStatus = "",
+  liveAiRisk = null,
   liveAiThreshold = 0.72,
   onToggleLiveAi,
   onChangeLiveAiThreshold,
@@ -153,7 +155,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
           <span>
             {lang === 'en'
               ? 'Analyze Video'
-              : 'Бичлэг байршуулж PoseLift ML шалгах'}
+              : 'Видео шинжлэх'}
           </span>
         </button>
       </div>
@@ -174,11 +176,11 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                 <p className="text-xs text-[#65635e] dark:text-[#8e8c87] leading-relaxed">
                   {lang === 'en'
                     ? user
-                      ? 'Connect an IP/RTSP camera, pair a smartphone via QR code, or upload store footage to run AI shoplifting detection.'
-                      : 'Upload store footage to run AI shoplifting detection, or sign in to connect your cameras.'
+                      ? 'Connect a camera or upload video for STG-NF inference.'
+                      : 'Upload video for STG-NF inference or sign in to connect cameras.'
                     : user
-                      ? 'Шууд хяналт эхлүүлэхийн тулд IP/RTSP камераа бүртгэх, утасны камераа QR кодоор холбох эсвэл бэлэн бичлэг байршуулж ML загвараар шалгана уу.'
-                      : 'Шууд хяналт эхлүүлэхийн тулд бэлэн бичлэг байршуулж ML загвараар шалгах эсвэл нэвтэрч камераа бүртгэнэ үү.'}
+                      ? 'Камераа холбоно уу эсвэл видео байршуулж STG-NF-ээр шинжилнэ үү.'
+                      : 'STG-NF шинжилгээнд видео байршуулна уу.'}
                 </p>
               </div>
               <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
@@ -208,7 +210,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                   className="rounded-full border border-[#d7d3ca] dark:border-[#302f2f] bg-[#f7f5f0] dark:bg-[#161616] hover:border-[#8e8c87] text-[#161616] dark:text-[#efece6] px-4 py-2 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Upload className="w-3.5 h-3.5" />
-                  <span>{lang === 'en' ? 'Analyze Video' : 'Бичлэг байршуулж шалгах'}</span>
+                  <span>{lang === 'en' ? 'Analyze Video' : 'Видео шинжлэх'}</span>
                 </button>
               </div>
             </div>
@@ -237,64 +239,18 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                   className="rounded-full bg-[#161616] text-[#efece6] dark:bg-[#efece6] dark:text-[#161616] hover:opacity-90 px-4 py-2.5 text-xs font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap transition-opacity cursor-pointer"
                 >
                   <Play className="w-3.5 h-3.5" />
-                  {lang === 'en' ? 'Simulate Alert' : 'Жишээ илрүүлэлт үүсгэх'}
+                  {lang === 'en' ? 'Analyze Video' : 'Видео шинжлэх'}
                 </button>
               </div>
 
               {phoneLiveConnected && (
-                <div className="rounded-[18px] border border-[#237a4b]/35 dark:border-[#5fb477]/35 bg-[#ffffff] dark:bg-[#111110] px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
-                  <div className="flex items-center gap-2.5">
-                    <span
-                      className={`w-2.5 h-2.5 rounded-full ${
-                        liveAiEnabled ? 'bg-[#5fb477] animate-pulse' : 'bg-[#8e8c87]'
-                      }`}
-                    />
-                    <div>
-                      <div className="font-semibold text-[#161616] dark:text-[#efece6]">
-                        {lang === 'en'
-                          ? `Live AI detection on paired phone is ${
-                              liveAiEnabled ? 'active' : 'paused'
-                            }`
-                          : `Утасны камер дээрх бодит цагийн AI илрүүлэлт ${
-                              liveAiEnabled ? 'идэвхтэй' : 'зогссон'
-                            }`}
-                      </div>
-                      <div className="text-[11px] text-[#65635e] dark:text-[#8e8c87] font-mono-tabular">
-                        {lang === 'en'
-                          ? `Live score: ${Math.round(liveAiScore * 100)}% (${trRisk(liveAiRisk, lang, false)}) · Threshold: ${Math.round(liveAiThreshold * 100)}%`
-                          : `Одоогийн хөдөлгөөний оноо: ${Math.round(liveAiScore * 100)}% (${liveAiRisk}) · Босго: ${Math.round(liveAiThreshold * 100)}%`}
-                      </div>
-                    </div>
+                <div className="rounded-xl border border-gray-500/30 px-4 py-3 text-xs">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <button type="button" disabled={!phoneLiveStream} onClick={onToggleLiveAi} className="rounded-lg border px-3 py-2 disabled:opacity-50">{liveAiEnabled ? 'AI зогсоох' : 'AI шинжилгээ эхлүүлэх'}</button>
+                    <span>{liveAiStatus}</span>
+                    {liveAiScore !== null && <b>Peak NLL: {liveAiScore.toFixed(4)}</b>}
                   </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    {onChangeLiveAiThreshold && (
-                      <select
-                        value={liveAiThreshold}
-                        onChange={(e) => onChangeLiveAiThreshold(Number(e.target.value))}
-                        aria-label={lang === 'en' ? 'Alert sensitivity' : 'Илрүүлэлтийн мэдрэг байдал'}
-                        className="px-2.5 py-1.5 text-[11px] border border-[#d7d3ca] dark:border-[#302f2f] rounded-full bg-[#f7f5f0] dark:bg-[#161616] text-[#161616] dark:text-[#efece6]"
-                      >
-                        <option value={0.58}>{lang === 'en' ? 'High (58%)' : 'Мэдрэг (58%)'}</option>
-                        <option value={0.72}>{lang === 'en' ? 'Balanced (72%)' : 'Стандарт (72%)'}</option>
-                        <option value={0.82}>{lang === 'en' ? 'Strict (82%)' : 'Зөвхөн огцом (82%)'}</option>
-                      </select>
-                    )}
-                    {onToggleLiveAi && (
-                      <button
-                        type="button"
-                        onClick={onToggleLiveAi}
-                        className="rounded-full border border-[#d7d3ca] dark:border-[#302f2f] bg-[#f7f5f0] dark:bg-[#161616] hover:border-[#8e8c87] px-3 py-1.5 text-[11px] font-semibold text-[#161616] dark:text-[#efece6] cursor-pointer"
-                      >
-                        {lang === 'en'
-                          ? liveAiEnabled
-                            ? 'Pause AI'
-                            : 'Resume AI'
-                          : liveAiEnabled
-                            ? 'AI түр зогсоох'
-                            : 'AI асаах'}
-                      </button>
-                    )}
-                  </div>
+                  <p className="mt-2">{lang === 'en' ? 'Independent 4-second clips, not continuous coverage. NLL is not a probability.' : '4 секундийн тусдаа бичлэгүүдээр шинжилнэ; тасралтгүй хяналт биш. NLL нь магадлал биш.'}</p>
                 </div>
               )}
 
@@ -402,7 +358,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                   className="rounded-full border border-[#d7d3ca] dark:border-[#302f2f] bg-[#f7f5f0] dark:bg-[#161616] px-3.5 py-1.5 text-[11px] font-semibold text-[#161616] dark:text-[#efece6] inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Upload className="w-3 h-3" />
-                  <span>{lang === 'en' ? 'Analyze Video' : 'Бичлэг шалгах'}</span>
+                  <span>{lang === 'en' ? 'Analyze Video' : 'Видео шинжлэх'}</span>
                 </button>
               </div>
             ) : (
