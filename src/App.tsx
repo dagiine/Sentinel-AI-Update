@@ -6,9 +6,7 @@ import {
   LogIn,
   LogOut,
   Moon,
-  Plus,
   Settings,
-  Smartphone,
   Sun,
   User as UserIcon,
   Video,
@@ -1024,38 +1022,6 @@ function SentinelDashboardApp() {
                 <Moon className="w-4 h-4 text-[#161616]" aria-hidden="true" />
               )}
             </button>
-
-            {user && (
-              <>
-                <button
-                  type="button"
-                  onClick={openPhoneConnect}
-                  aria-label={lang === 'mn' ? 'Утасны камер холбох' : 'Pair Phone Camera'}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#161616] hover:border-[#8e8c87] px-2.5 sm:px-3.5 py-2 text-xs font-semibold text-[#161616] dark:text-[#efece6] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  <Smartphone className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span className="hidden md:inline">
-                    {lang === 'mn' ? 'Утасны камер холбох' : 'Pair Phone Camera'}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActivePopupAlertId(null);
-                    setOpenRegisterDialog(true);
-                  }}
-                  className="capital-glow-btn inline-flex cursor-pointer"
-                >
-                  <span className="capital-glow-ring" aria-hidden="true" />
-                  <span className="capital-glow-inner bg-[#161616] text-[#efece6] dark:bg-[#efece6] dark:text-[#161616] px-3 sm:px-4 py-2 text-xs font-semibold whitespace-nowrap">
-                    <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span className="hidden sm:inline">
-                      {lang === 'mn' ? 'Камер бүртгэх' : 'Add Camera'}
-                    </span>
-                  </span>
-                </button>
-              </>
-            )}
 
             {user ? (
               <div className="flex items-center gap-1.5 rounded-full border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#161616] pl-2.5 pr-1.5 py-1 text-xs">

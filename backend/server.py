@@ -28,13 +28,15 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 
+import struct
+import ast
+
 from backend.ai_inference import AIInferenceManager
 from backend.webrtc_receiver import (
     AIORTC_AVAILABLE,
     WebRTCReceiverManager,
     get_ice_servers_config,
 )
-from services.mock_data import compute_statistics, get_cloned_initial_state
 
 # =============================================================================
 # 1. Тохиргоо ба Төлөвийн Санах Ой
@@ -48,11 +50,113 @@ STATUS_CONNECTING = "Холбогдож байна"
 STATUS_CONNECTED = "Холбогдсон"
 STATUS_DROPPED = "Салсан"
 
+POSELIFT_TEST_DIR = Path(__file__).resolve().parent.parent / "PoseLift" / "pose" / "test"
+POSELIFT_GT_DIR = Path(__file__).resolve().parent.parent / "PoseLift" / "gt" / "test_frame_mask"
+
+
+def compute_statistics(alerts: List[Dict[str, Any]]) -> Dict[str, int]:
+    """Анхааруулгуудын нийт тоо болон төлөвийн статистик тооцоолно."""
+    return {
+        "total": len(alerts),
+        "pending": sum(1 for a in alerts if a.get("review_status") == "Шалгах шаардлагатай"),
+        "confirmed": sum(1 for a in alerts if a.get("review_status") == "Баталгаажсан"),
+        "false_alert": sum(1 for a in alerts if a.get("review_status") == "Буруу анхааруулга"),
+        "high_risk": sum(1 for a in alerts if a.get("risk_level") == "Өндөр"),
+    }
+
+
+def _read_npy_mask(path: Path) -> List[int]:
+    if not path.exists():
+        return []
+    data = path.read_bytes()
+    if len(data) < 12 or data[:6] != b"\x93NUMPY":
+        return []
+    major = data[6]
+    hlen = struct.unpack("<H", data[8:10])[0] if major == 1 else struct.unpack("<I", data[8:12])[0]
+    hdr_start = 10 if major == 1 else 12
+    off = hdr_start + hlen
+    hdr = ast.literal_eval(data[hdr_start:off].decode("latin1").strip())
+    raw = data[off:]
+    descr = hdr.get("descr", "|u1")
+    if descr in ("|u1", "|b1", "<u1"):
+        return [int(v) for v in raw]
+    if descr == "<i8":
+        return [int(v) for v in struct.unpack(f"<{len(raw) // 8}q", raw)]
+    if descr == "<i4":
+        return [int(v) for v in struct.unpack(f"<{len(raw) // 4}i", raw)]
+    if descr == "<f8":
+        return [int(round(v)) for v in struct.unpack(f"<{len(raw) // 8}d", raw)]
+    if descr == "<f4":
+        return [int(round(v)) for v in struct.unpack(f"<{len(raw) // 4}f", raw)]
+    return []
+
+
+def _load_poselift_initial_state() -> Dict[str, Any]:
+    """PoseLift/pose/test ба gt/test_frame_mask бодит өгөгдлөөс анхны камер, клип ба анхааруулга үүсгэнэ."""
+    cameras = [
+        {"camera_id": "CAM-01", "name": "CAM-01 — Үүд", "location": "Үүд", "status": "Онлайн", "motion_status": "Хэвийн", "fps": 25, "resolution": "1920x1080", "last_frame_time": "2026-12-07 14:35:10", "poselift_clip_id": "01_0245", "timeline": []},
+        {"camera_id": "CAM-02", "name": "CAM-02 — Гол тавиур", "location": "Гол тавиур", "status": "Онлайн", "motion_status": "Анхааруулгатай", "fps": 25, "resolution": "1920x1080", "last_frame_time": "2026-12-07 14:35:12", "poselift_clip_id": "01_0242", "timeline": []},
+        {"camera_id": "CAM-03", "name": "CAM-03 — Касс", "location": "Касс", "status": "Онлайн", "motion_status": "Хэвийн", "fps": 30, "resolution": "2560x1440", "last_frame_time": "2026-12-07 14:35:14", "poselift_clip_id": "03_0247", "timeline": []},
+        {"camera_id": "CAM-04", "name": "CAM-04 — Агуулах", "location": "Агуулах", "status": "Офлайн", "motion_status": "Холболт тасарсан", "fps": 0, "resolution": "1920x1080", "last_frame_time": "2026-12-07 12:10:44", "poselift_clip_id": "04_0237", "timeline": []},
+    ]
+    alerts: List[Dict[str, Any]] = []
+    video_clips: Dict[str, Dict[str, Any]] = {}
+
+    seeds = [
+        ("INC-2026-114", "CAM-02", "Гол тавиур", "01_0242", 0.89, "Өндөр", "Шалгах шаардлагатай"),
+        ("INC-2026-113", "CAM-02", "Гол тавиур", "04_0213", 0.72, "Дунд", "Шалгах шаардлагатай"),
+        ("INC-2026-111", "CAM-01", "Үүдний хэсэг", "01_0245", 0.86, "Өндөр", "Баталгаажсан"),
+        ("INC-2026-110", "CAM-03", "Кассны хэсэг", "03_0260", 0.78, "Дунд", "Баталгаажсан"),
+    ]
+    for alert_id, cam_id, loc, pl_id, score, risk, status in seeds:
+        clip_id = f"CLIP-{cam_id.replace('-', '')}-{alert_id.split('-')[-1]}"
+        mask = _read_npy_mask(POSELIFT_GT_DIR / f"{pl_id}.npy")
+        anom_frames = sum(1 for v in mask if v > 0)
+        total_frames = len(mask) or 60
+        video_clips[clip_id] = {
+            "clip_id": clip_id,
+            "poselift_clip_id": pl_id,
+            "camera_id": cam_id,
+            "camera_name": f"{cam_id} — {loc}",
+            "source_type": "poselift_test",
+            "video_url": "",
+            "pre_seconds": 5,
+            "post_seconds": 5,
+            "event_offset_sec": 5.0,
+            "duration_seconds": 13.0,
+            "clip_window": f"PoseLift Test {pl_id} ({anom_frames}/{total_frames} сэжигтэй кадр)",
+            "event_timestamp": "2026-12-07 14:22:18",
+        }
+        alerts.append({
+            "alert_id": alert_id,
+            "camera_id": cam_id,
+            "camera_name": f"{cam_id} — {loc}",
+            "camera_location": loc,
+            "timestamp": "2026-12-07 14:22:18",
+            "ml_score": score,
+            "risk_level": risk,
+            "movement_summary": f"PoseLift Test ({pl_id}) дарааллаас хэвийн бус хөдөлгөөн илэрлээ.",
+            "genai_explanation": f"PoseLift Test ({pl_id}) бичлэгийн {total_frames} кадраас {anom_frames} кадрт сэжигтэй хөдөлгөөн тэмдэглэгдсэн.",
+            "review_status": status,
+            "employee_notes": "",
+            "is_new": status == "Шалгах шаардлагатай",
+            "video_clip_id": clip_id,
+            "movement_features": {
+                "body_orientation_changes": f"PoseLift Test · {pl_id}",
+                "hand_position_changes": f"AI оноо {int(round(score * 100))}%",
+                "movement_duration": f"{total_frames} кадр",
+            },
+            "reviewed_at": None,
+            "review_history": [],
+        })
+    return {"cameras": cameras, "alerts": alerts, "video_clips": video_clips}
+
+
 app = FastAPI(title="SENTINEL AI WebRTC & AI Inference Server", version="2.0.0")
 
 _allowed_origins_env = os.environ.get(
     "SENTINEL_ALLOWED_ORIGINS",
-    "http://localhost:8501,https://localhost:8501,http://127.0.0.1:8501,https://127.0.0.1:8501",
+    "http://localhost:3000,https://localhost:3000,http://127.0.0.1:3000,https://127.0.0.1:3000",
 )
 ALLOWED_ORIGINS = [o.strip() for o in _allowed_origins_env.split(",") if o.strip()]
 
@@ -64,8 +168,8 @@ app.add_middleware(
     allow_headers=["Content-Type"],
 )
 
-# Үндсэн камер, анхааруулга ба видео клипийн төлөв
-_initial_state = get_cloned_initial_state()
+# Үндсэн камер, анхааруулга ба PoseLift test клипийн төлөв
+_initial_state = _load_poselift_initial_state()
 _alerts: List[Dict[str, Any]] = _initial_state["alerts"]
 _cameras: List[Dict[str, Any]] = _initial_state["cameras"]
 _video_clips: Dict[str, Dict[str, Any]] = _initial_state["video_clips"]

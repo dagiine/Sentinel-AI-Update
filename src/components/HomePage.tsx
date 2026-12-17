@@ -12,6 +12,7 @@ import {
 import {
   AnimatePresence,
   motion,
+  useInView,
   useMotionValue,
   useScroll,
   useSpring,
@@ -146,6 +147,40 @@ const WEEKLY_METRICS = [
 ];
 
 const CAP_EASE = [0.22, 1, 0.36, 1] as const;
+const RISE_EASE = [0.16, 1, 0.3, 1] as const;
+
+interface MaskedRiseLineProps {
+  children: React.ReactNode;
+  delay?: number;
+  duration?: number;
+  mode?: 'mount' | 'inView';
+  className?: string;
+}
+
+const MaskedRiseLine: React.FC<MaskedRiseLineProps> = ({
+  children,
+  delay = 0,
+  duration = 0.9,
+  mode = 'inView',
+  className = '',
+}) => {
+  const maskRef = useRef<HTMLSpanElement | null>(null);
+  const inView = useInView(maskRef, { once: true, amount: 'some' });
+  const visible = mode === 'mount' ? true : inView;
+
+  return (
+    <span ref={maskRef} className={`block overflow-hidden pb-[0.14em] -mb-[0.14em] ${className}`}>
+      <motion.span
+        initial={{ y: '112%', opacity: 0.001 }}
+        animate={visible ? { y: '0%', opacity: 1 } : { y: '112%', opacity: 0.001 }}
+        transition={{ duration, delay, ease: RISE_EASE }}
+        className="block will-change-transform"
+      >
+        {children}
+      </motion.span>
+    </span>
+  );
+};
 
 export const HomePage: React.FC<HomePageProps> = ({
   cameras,
@@ -191,23 +226,23 @@ export const HomePage: React.FC<HomePageProps> = ({
     target: heroSectionRef,
     offset: ['start start', 'end start'],
   });
-  const heroHeadingScale = useSpring(useTransform(heroTextScroll, [0, 0.55], [1, 0.78]), {
-    stiffness: 180,
-    damping: 28,
+  const heroHeadingScale = useSpring(useTransform(heroTextScroll, [0, 0.55], [1, 0.72]), {
+    stiffness: 170,
+    damping: 26,
   });
-  const heroHeadingY = useSpring(useTransform(heroTextScroll, [0, 0.6], [0, -64]), {
-    stiffness: 180,
-    damping: 28,
+  const heroHeadingY = useSpring(useTransform(heroTextScroll, [0, 0.6], [0, -72]), {
+    stiffness: 170,
+    damping: 26,
   });
-  const heroHeadingOpacity = useTransform(heroTextScroll, [0, 0.45], [1, 0.15]);
+  const heroHeadingOpacity = useTransform(heroTextScroll, [0, 0.45], [1, 0.12]);
 
   // Hero Computer Hardware Frame zoom-up & smooth settle on scroll
   const { scrollYProgress: heroFrameScroll } = useScroll({
     target: heroFrameRef,
     offset: ['start end', 'end start'],
   });
-  const rawHeroScale = useTransform(heroFrameScroll, [0, 0.36, 0.88], [0.93, 1.01, 0.97]);
-  const rawHeroScrollY = useTransform(heroFrameScroll, [0, 0.38], [14, 0]);
+  const rawHeroScale = useTransform(heroFrameScroll, [0, 0.36, 0.88], [0.88, 1.02, 0.97]);
+  const rawHeroScrollY = useTransform(heroFrameScroll, [0, 0.42], [44, 0]);
 
   const heroScale = useSpring(rawHeroScale, { stiffness: 165, damping: 26 });
   const heroScrollY = useSpring(rawHeroScrollY, { stiffness: 165, damping: 26 });
@@ -315,7 +350,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       {/* 1. HERO SECTION (Light: #efece6 matching nav | Dark: #040503) */}
       <section
         ref={heroSectionRef}
-        className="relative isolate overflow-hidden bg-[#efece6] text-[#161616] dark:bg-[#040503] dark:text-[#efece6] pt-8 pb-20 sm:pt-10 lg:pt-12 lg:pb-28"
+        className="relative isolate overflow-hidden bg-[#efece6] text-[#161616] dark:bg-[#040503] dark:text-[#efece6] pt-16 pb-24 lg:pt-28 lg:pb-36"
       >
         <div className="mx-auto max-w-[1280px] px-5 sm:px-8 lg:px-12 text-center">
           <motion.div
@@ -326,28 +361,42 @@ export const HomePage: React.FC<HomePageProps> = ({
             }}
             className="origin-center will-change-transform"
           >
-            {/* Staggered Masked Kinetic Headline — ALL CAPS */}
-            <h1 className="mx-auto max-w-[26ch] text-[clamp(2.25rem,5vw,4.75rem)] font-medium tracking-[-0.035em] leading-[1.12] uppercase text-[#161616] dark:text-[#efece6] text-balance">
-              <span className="block overflow-hidden pb-[0.14em]">
-                <motion.span
-                  initial={{ y: '108%', opacity: 0 }}
-                  animate={{ y: '0%', opacity: 1 }}
-                  transition={{ duration: 0.72, delay: 0.04, ease: CAP_EASE }}
-                  className="block pb-[0.04em]"
-                >
-                  {lang === 'en'
-                    ? 'AI-DRIVEN SECURITY & BEHAVIOR ANALYSIS'
-                    : 'ХИЙМЭЛ ОЮУНД СУУРИЛСАН УХААЛАГ ХАМГААЛАЛТ'}
-                </motion.span>
-              </span>
-            </h1>
+            {/* Kinetic Headline: masked line rise on refresh + small -> full scale, shrinks on scroll */}
+            <motion.h1
+              key={`hero-heading-${lang}`}
+              initial={{ scale: 0.82 }}
+              animate={{ scale: 1 }}
+              transition={{ duration: 0.96, delay: 0.04, ease: RISE_EASE }}
+              className="mx-auto max-w-[24ch] origin-center will-change-transform text-[clamp(2.35rem,5.5vw,5.1rem)] font-medium tracking-[-0.035em] leading-[1.08] uppercase text-[#161616] dark:text-[#efece6] text-balance"
+            >
+              {lang === 'en' ? (
+                <>
+                  <MaskedRiseLine mode="mount" delay={0.05} duration={0.9}>
+                    AI-DRIVEN SECURITY &amp;
+                  </MaskedRiseLine>
+                  <MaskedRiseLine mode="mount" delay={0.17} duration={0.92}>
+                    BEHAVIOR ANALYSIS
+                  </MaskedRiseLine>
+                </>
+              ) : (
+                <>
+                  <MaskedRiseLine mode="mount" delay={0.05} duration={0.9}>
+                    ХИЙМЭЛ ОЮУНД СУУРИЛСАН
+                  </MaskedRiseLine>
+                  <MaskedRiseLine mode="mount" delay={0.17} duration={0.92}>
+                    УХААЛАГ ХАМГААЛАЛТ
+                  </MaskedRiseLine>
+                </>
+              )}
+            </motion.h1>
 
             {/* Single Primary Hero CTA */}
             <motion.div
-              initial={{ opacity: 0, y: 18 }}
+              key={`hero-cta-${lang}`}
+              initial={{ opacity: 0, y: 34 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.55, delay: 0.28, ease: CAP_EASE }}
-              className="mt-7 flex justify-center"
+              transition={{ duration: 0.82, delay: 0.34, ease: RISE_EASE }}
+              className="mt-10 flex justify-center will-change-transform"
             >
               <button
                 type="button"
@@ -375,7 +424,7 @@ export const HomePage: React.FC<HomePageProps> = ({
           </motion.div>
 
           {/* Hero Computer / Laptop Hardware Mockup */}
-          <div className="relative mx-auto mt-8 sm:mt-10 lg:mt-11 max-w-[1080px]">
+          <div className="relative mx-auto mt-16 lg:mt-20 max-w-[1080px]">
             <motion.div
               aria-hidden="true"
               animate={{ rotate: 360 }}
@@ -451,6 +500,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                       <div className="relative aspect-video overflow-hidden rounded-[14px] bg-[#0d0e0c] lg:col-span-8">
                         <SimulatedVideoCanvas
                           cameraId="CAM-02"
+                          poseliftClipId="03_0267"
                           mode="live"
                           isOnline
                           hasAlert
@@ -464,8 +514,8 @@ export const HomePage: React.FC<HomePageProps> = ({
                         <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between text-[11px] font-mono-tabular text-[#efece6]">
                           <span>
                             {lang === 'en'
-                              ? 'CAM-02 · Main Aisle · Live Feed'
-                              : 'CAM-02 · Гол тавиур · Бодит цагийн симуляци'}
+                              ? 'CAM-02 · Main Aisle · PoseLift Test (03_0267)'
+                              : 'CAM-02 · Гол тавиур · PoseLift Test (03_0267)'}
                           </span>
                           <span className="text-[#ed5145]">
                             {lang === 'en' ? `Confidence: ${liveHeroScore}%` : `AI магадлал: ${liveHeroScore}%`}
@@ -597,14 +647,24 @@ export const HomePage: React.FC<HomePageProps> = ({
                     </div>
 
                     <h2 className="mt-6 text-[clamp(2.4rem,4.4vw,4.15rem)] font-medium tracking-[-0.045em] leading-[1.06] text-[#efece6] dark:text-[#161616]">
-                      {c.title}
+                      <MaskedRiseLine mode="inView" delay={0.04} duration={0.82}>
+                        {c.title}
+                      </MaskedRiseLine>
                     </h2>
                     <h3 className="mt-4 text-lg sm:text-xl font-medium tracking-[-0.02em] leading-snug text-[#efece6] dark:text-[#161616]">
-                      {c.headline}
+                      <MaskedRiseLine mode="inView" delay={0.12} duration={0.82}>
+                        {c.headline}
+                      </MaskedRiseLine>
                     </h3>
-                    <p className="mt-3 text-sm sm:text-[15px] leading-[1.68] text-[#bfbcb7] dark:text-[#5e5c57]">
+                    <motion.p
+                      initial={{ opacity: 0, y: 18 }}
+                      whileInView={{ opacity: 1, y: 0 }}
+                      viewport={{ once: true, amount: 'some' }}
+                      transition={{ duration: 0.72, delay: 0.18, ease: RISE_EASE }}
+                      className="mt-3 text-sm sm:text-[15px] leading-[1.68] text-[#bfbcb7] dark:text-[#5e5c57]"
+                    >
                       {c.desc}
-                    </p>
+                    </motion.p>
                     <p className="mt-4 text-xs text-[#8e8c87] dark:text-[#65635e]">{c.footnote}</p>
                   </motion.div>
                 );
@@ -830,6 +890,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                         <div className="relative aspect-video overflow-hidden rounded-[16px] bg-[#0d0e0c]">
                           <SimulatedVideoCanvas
                             cameraId="CAM-02"
+                            poseliftClipId="01_0242"
                             mode="clip"
                             isOnline
                             scrubSec={clipSec}
@@ -845,8 +906,8 @@ export const HomePage: React.FC<HomePageProps> = ({
                           <div className="absolute bottom-3 left-3 right-3 flex justify-between text-[11px] font-mono-tabular text-[#efece6]">
                             <span>
                               {lang === 'en'
-                                ? 'INC-2026-114 · Sample clip'
-                                : 'INC-2026-114 · Симуляци бичлэг'}
+                                ? 'INC-2026-114 · PoseLift Test (01_0242)'
+                                : 'INC-2026-114 · PoseLift Test (01_0242)'}
                             </span>
                             <span>
                               {clipSec < 5
@@ -1013,46 +1074,54 @@ export const HomePage: React.FC<HomePageProps> = ({
         <div className="mx-auto max-w-[1100px] px-5 sm:px-8 text-center">
           <motion.div style={{ scale: statementScale }}>
             <h2 className="mx-auto max-w-[18ch] text-[clamp(2.2rem,4.9vw,4.6rem)] font-medium tracking-[-0.045em] leading-[1.08] text-balance">
-              {'< '}
-              <span
-                tabIndex={0}
-                onMouseEnter={() => setLatencyHovered(true)}
-                onMouseLeave={() => setLatencyHovered(false)}
-                onFocus={() => setLatencyHovered(true)}
-                onBlur={() => setLatencyHovered(false)}
-                aria-label={
-                  lang === 'en' ? '500 milliseconds (0.5 seconds)' : '500 миллисекунд (0.5 секунд)'
-                }
-                className="relative inline-grid place-items-center cursor-help underline decoration-dotted decoration-current/45 underline-offset-[8px] focus:outline-none"
-              >
+              <MaskedRiseLine mode="inView" delay={0.05} duration={0.9} className="pb-[0.2em] -mb-[0.2em]">
+                {'< '}
                 <span
-                  className={`col-start-1 row-start-1 transition-all duration-200 ${
-                    latencyHovered
-                      ? 'opacity-0 -translate-y-2 scale-95'
-                      : 'opacity-100 translate-y-0 scale-100'
-                  }`}
+                  tabIndex={0}
+                  onMouseEnter={() => setLatencyHovered(true)}
+                  onMouseLeave={() => setLatencyHovered(false)}
+                  onFocus={() => setLatencyHovered(true)}
+                  onBlur={() => setLatencyHovered(false)}
+                  aria-label={
+                    lang === 'en' ? '500 milliseconds (0.5 seconds)' : '500 миллисекунд (0.5 секунд)'
+                  }
+                  className="relative inline-grid place-items-center cursor-help underline decoration-dotted decoration-current/45 underline-offset-[8px] focus:outline-none"
                 >
-                  {lang === 'en' ? '500 ms' : '500 мс'}
+                  <span
+                    className={`col-start-1 row-start-1 transition-all duration-200 ${
+                      latencyHovered
+                        ? 'opacity-0 -translate-y-2 scale-95'
+                        : 'opacity-100 translate-y-0 scale-100'
+                    }`}
+                  >
+                    {lang === 'en' ? '500 ms' : '500 мс'}
+                  </span>
+                  <span
+                    className={`col-start-1 row-start-1 transition-all duration-200 ${
+                      latencyHovered
+                        ? 'opacity-100 translate-y-0 scale-100'
+                        : 'opacity-0 translate-y-2 scale-95'
+                    }`}
+                  >
+                    {lang === 'en' ? '0.5 s' : '0.5 с'}
+                  </span>
                 </span>
-                <span
-                  className={`col-start-1 row-start-1 transition-all duration-200 ${
-                    latencyHovered
-                      ? 'opacity-100 translate-y-0 scale-100'
-                      : 'opacity-0 translate-y-2 scale-95'
-                  }`}
-                >
-                  {lang === 'en' ? '0.5 s' : '0.5 с'}
-                </span>
-              </span>
-              {lang === 'en'
-                ? ' latency across every motion frame'
-                : ' хурдаар бүх хөдөлгөөнийг шинжилнэ'}
+                {lang === 'en'
+                  ? ' latency across every motion frame'
+                  : ' хурдаар бүх хөдөлгөөнийг шинжилнэ'}
+              </MaskedRiseLine>
             </h2>
-            <p className="mx-auto mt-5 max-w-[54ch] text-sm sm:text-lg leading-relaxed opacity-80">
+            <motion.p
+              initial={{ opacity: 0, y: 24 }}
+              whileInView={{ opacity: 0.8, y: 0 }}
+              viewport={{ once: true, amount: 'some' }}
+              transition={{ duration: 0.82, delay: 0.16, ease: RISE_EASE }}
+              className="mx-auto mt-5 max-w-[54ch] text-sm sm:text-lg leading-relaxed"
+            >
               {lang === 'en'
                 ? 'Detect shoplifting behavior from existing CCTV or smartphone cameras—no specialized hardware required.'
                 : 'Тусгай мэдрэгч суурилуулахгүйгээр энгийн RGB болон утасны камераас сэжигтэй хэв маягийг ялгана.'}
-            </p>
+            </motion.p>
           </motion.div>
         </div>
       </section>
@@ -1064,35 +1133,43 @@ export const HomePage: React.FC<HomePageProps> = ({
         <div className="mx-auto max-w-[1340px] px-5 sm:px-8 lg:px-12">
           <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-6 xl:gap-8">
             {/* Зүүн талын текст ба товч */}
-            <motion.div
-              initial={{ opacity: 0, y: 24 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.3 }}
-              transition={{ duration: 0.6, ease: CAP_EASE }}
-              className="lg:col-span-4 space-y-5"
-            >
+            <div className="lg:col-span-4 space-y-5">
               {lang === 'en' ? (
                 <h2 className="text-[clamp(2.2rem,4.1vw,3.7rem)] font-medium tracking-[-0.045em] leading-[1.04]">
-                  SENTINEL AI
-                  <br />
-                  on every
-                  <br />
-                  screen
+                  <MaskedRiseLine mode="inView" delay={0.04} duration={0.86}>
+                    SENTINEL AI
+                  </MaskedRiseLine>
+                  <MaskedRiseLine mode="inView" delay={0.14} duration={0.86}>
+                    on every
+                  </MaskedRiseLine>
+                  <MaskedRiseLine mode="inView" delay={0.24} duration={0.86}>
+                    screen
+                  </MaskedRiseLine>
                 </h2>
               ) : (
                 <h2 className="text-[clamp(2.2rem,4.1vw,3.7rem)] font-medium tracking-[-0.045em] leading-[1.04]">
-                  SENTINEL AI
-                  <br />
-                  хаана ч
-                  <br />
-                  тантай хамт
+                  <MaskedRiseLine mode="inView" delay={0.04} duration={0.86}>
+                    SENTINEL AI
+                  </MaskedRiseLine>
+                  <MaskedRiseLine mode="inView" delay={0.14} duration={0.86}>
+                    хаана ч
+                  </MaskedRiseLine>
+                  <MaskedRiseLine mode="inView" delay={0.24} duration={0.86}>
+                    тантай хамт
+                  </MaskedRiseLine>
                 </h2>
               )}
-              <p className="max-w-[34ch] text-sm sm:text-base leading-relaxed opacity-80">
+              <motion.p
+                initial={{ opacity: 0, y: 20 }}
+                whileInView={{ opacity: 0.8, y: 0 }}
+                viewport={{ once: true, amount: 'some' }}
+                transition={{ duration: 0.78, delay: 0.3, ease: RISE_EASE }}
+                className="max-w-[34ch] text-sm sm:text-base leading-relaxed"
+              >
                 {lang === 'en'
                   ? 'Monitor live feeds, review flagged clips, and manage shifts right from your phone, tablet, or laptop.'
                   : 'Гар утас, таблет болон зөөврийн компьютер дээрээс шууд камер, анхааруулга болон бичлэг шалгалтаа удирдаарай.'}
-              </p>
+              </motion.p>
 
               <div className="flex flex-wrap gap-3 pt-1">
                 {isSignedIn ? (
@@ -1128,7 +1205,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                   </button>
                 )}
               </div>
-            </motion.div>
+            </div>
 
             {/* Баруун тал: Бодит хэмжээний харьцаатай Гар утас < Таблет < Зөөврийн компьютер */}
             <div className="lg:col-span-8 flex flex-col sm:flex-row items-center sm:items-end justify-center lg:justify-end gap-5 sm:gap-3 xl:gap-4">
@@ -1387,17 +1464,19 @@ export const HomePage: React.FC<HomePageProps> = ({
 
       {/* 5. MINIMALIST FINAL CTA (Alternating Band -> Light: #efece6 | Dark: #040503) */}
       <section className="bg-[#efece6] text-[#161616] dark:bg-[#040503] dark:text-[#efece6] border-t border-[#d7d3ca] dark:border-[#262523] py-20 lg:py-28 text-center transition-colors duration-300">
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.3 }}
-          transition={{ duration: 0.6, ease: CAP_EASE }}
-          className="mx-auto max-w-[880px] px-5 sm:px-8"
-        >
+        <div className="mx-auto max-w-[880px] px-5 sm:px-8">
           <h2 className="text-[clamp(2rem,4.2vw,3.5rem)] font-medium tracking-[-0.045em] leading-[1.1] text-[#161616] dark:text-[#efece6] text-balance">
-            {lang === 'en' ? 'Start smarter loss prevention today.' : 'Ухаалаг хяналтыг өнөөдөр эхлүүл.'}
+            <MaskedRiseLine mode="inView" delay={0.04} duration={0.9}>
+              {lang === 'en' ? 'Start smarter loss prevention today.' : 'Ухаалаг хяналтыг өнөөдөр эхлүүл.'}
+            </MaskedRiseLine>
           </h2>
-          <div className="mt-9 flex flex-col sm:flex-row items-center justify-center gap-4">
+          <motion.div
+            initial={{ opacity: 0, y: 26 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 'some' }}
+            transition={{ duration: 0.78, delay: 0.16, ease: RISE_EASE }}
+            className="mt-9 flex flex-col sm:flex-row items-center justify-center gap-4"
+          >
             <button
               type="button"
               onClick={() => onNavigate('monitoring')}
@@ -1433,8 +1512,8 @@ export const HomePage: React.FC<HomePageProps> = ({
                 <span>{lang === 'en' ? 'Sign In' : 'Нэвтрэх'}</span>
               </button>
             )}
-          </div>
-        </motion.div>
+          </motion.div>
+        </div>
       </section>
     </div>
   );

@@ -310,7 +310,11 @@ export const VideoClipPlayer: React.FC<VideoClipPlayerProps> = ({
         <span className="flex items-center gap-2 truncate">
           <span>{camLabel}</span>
           <span className="text-[11px] font-mono-tabular text-[#65635e] dark:text-[#a5efd9]">
-            {lang === 'en' ? 'Sample clip' : 'Симуляци бичлэг'}
+            {videoClip.poselift_clip_id
+              ? `PoseLift Test · ${videoClip.poselift_clip_id}`
+              : lang === 'en'
+                ? 'PoseLift Test'
+                : 'PoseLift Test бичлэг'}
           </span>
         </span>
         <span className="text-[11px] font-mono-tabular text-[#65635e] dark:text-[#8e8c87] shrink-0">
@@ -325,6 +329,7 @@ export const VideoClipPlayer: React.FC<VideoClipPlayerProps> = ({
       >
         <SimulatedVideoCanvas
           cameraId={alert.camera_id}
+          poseliftClipId={videoClip.poselift_clip_id}
           mode="clip"
           isOnline
           scrubSec={scrubSec}

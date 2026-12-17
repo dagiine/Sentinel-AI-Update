@@ -1,3 +1,5 @@
+import { ALERT_POSELIFT_SEQUENCE_IDS } from './poseliftTestClips';
+
 export type RiskLevel = 'Өндөр' | 'Дунд' | 'Бага';
 export type ReviewStatus = 'Шалгах шаардлагатай' | 'Баталгаажсан' | 'Буруу анхааруулга';
 export type ClipSourceType = 'cctv_clip' | 'demo_clip' | 'unavailable';
@@ -10,7 +12,7 @@ export const MOVEMENT_PATTERNS = [
   'Гарын байрлал болон хөдөлгөөний дараалалд хэвийн бус өөрчлөлт ажиглагдсан.',
   'Биеийн хөдөлгөөний дараалалд анхаарал татахуйц хэв маяг илэрсэн.',
   'Хөдөлгөөний үргэлжлэх хугацаа болон байрлалын өөрчлөлтөд хэвийн бус шинж ажиглагдсан.',
-  'Сургалтын өгөгдөлд тодорхойлогдсон хэвийн бус хөдөлгөөний хэв маягтай төстэй байна.',
+  'PoseLift өгөгдлийн санд тодорхойлогдсон хэвийн бус хөдөлгөөний хэв маягтай төстэй байна.',
 ];
 
 export interface TimelineEvent {
@@ -38,6 +40,7 @@ export interface CameraItem {
 
 export interface VideoClipItem {
   clip_id: string;
+  poselift_clip_id?: string;
   camera_id: string;
   camera_location: string;
   source_type: ClipSourceType;
@@ -157,6 +160,7 @@ export const INITIAL_CAMERAS: CameraItem[] = [
 export const INITIAL_VIDEO_CLIPS: Record<string, VideoClipItem> = {
   'CLIP-CAM02-114': {
     clip_id: 'CLIP-CAM02-114',
+    poselift_clip_id: '01_0242',
     camera_id: 'CAM-02',
     camera_location: 'Гол тавиур',
     source_type: 'demo_clip',
@@ -165,11 +169,12 @@ export const INITIAL_VIDEO_CLIPS: Record<string, VideoClipItem> = {
     post_seconds: 5,
     event_offset_sec: 5.0,
     duration_seconds: 13.0,
-    clip_window: '14:22:13 – 14:22:26 (-5с өмнө / +5с дараа)',
+    clip_window: 'PoseLift Test 01_0242 · 14:22:13 – 14:22:26 (-5с өмнө / +5с дараа)',
     event_timestamp: '2026-12-07 14:22:18',
   },
   'CLIP-CAM02-113': {
     clip_id: 'CLIP-CAM02-113',
+    poselift_clip_id: '04_0213',
     camera_id: 'CAM-02',
     camera_location: 'Гол тавиур',
     source_type: 'demo_clip',
@@ -178,11 +183,12 @@ export const INITIAL_VIDEO_CLIPS: Record<string, VideoClipItem> = {
     post_seconds: 5,
     event_offset_sec: 5.0,
     duration_seconds: 13.0,
-    clip_window: '13:52:14 – 13:52:27 (-5с өмнө / +5с дараа)',
+    clip_window: 'PoseLift Test 04_0213 · 13:52:14 – 13:52:27 (-5с өмнө / +5с дараа)',
     event_timestamp: '2026-12-07 13:52:19',
   },
   'CLIP-CAM04-112': {
     clip_id: 'CLIP-CAM04-112',
+    poselift_clip_id: '04_0237',
     camera_id: 'CAM-04',
     camera_location: 'Барааны өрөө',
     source_type: 'unavailable',
@@ -196,6 +202,7 @@ export const INITIAL_VIDEO_CLIPS: Record<string, VideoClipItem> = {
   },
   'CLIP-CAM02-111': {
     clip_id: 'CLIP-CAM02-111',
+    poselift_clip_id: '05_0228',
     camera_id: 'CAM-02',
     camera_location: 'Гол тавиур',
     source_type: 'demo_clip',
@@ -204,11 +211,12 @@ export const INITIAL_VIDEO_CLIPS: Record<string, VideoClipItem> = {
     post_seconds: 5,
     event_offset_sec: 5.0,
     duration_seconds: 13.0,
-    clip_window: '09:15:37 – 09:15:50 (-5с өмнө / +5с дараа)',
+    clip_window: 'PoseLift Test 05_0228 · 09:15:37 – 09:15:50 (-5с өмнө / +5с дараа)',
     event_timestamp: '2026-12-07 09:15:42',
   },
   'CLIP-CAM03-110': {
     clip_id: 'CLIP-CAM03-110',
+    poselift_clip_id: '03_0260',
     camera_id: 'CAM-03',
     camera_location: 'Кассны хэсэг',
     source_type: 'demo_clip',
@@ -217,11 +225,12 @@ export const INITIAL_VIDEO_CLIPS: Record<string, VideoClipItem> = {
     post_seconds: 5,
     event_offset_sec: 5.0,
     duration_seconds: 13.0,
-    clip_window: '19:48:25 – 19:48:38 (-5с өмнө / +5с дараа)',
+    clip_window: 'PoseLift Test 03_0260 · 19:48:25 – 19:48:38 (-5с өмнө / +5с дараа)',
     event_timestamp: '2026-12-06 19:48:30',
   },
   'CLIP-CAM01-109': {
     clip_id: 'CLIP-CAM01-109',
+    poselift_clip_id: '01_0245',
     camera_id: 'CAM-01',
     camera_location: 'Үүдний хэсэг',
     source_type: 'demo_clip',
@@ -230,11 +239,12 @@ export const INITIAL_VIDEO_CLIPS: Record<string, VideoClipItem> = {
     post_seconds: 5,
     event_offset_sec: 5.0,
     duration_seconds: 13.0,
-    clip_window: '17:11:03 – 17:11:16 (-5с өмнө / +5с дараа)',
+    clip_window: 'PoseLift Test 01_0245 · 17:11:03 – 17:11:16 (-5с өмнө / +5с дараа)',
     event_timestamp: '2026-12-06 17:11:08',
   },
   'CLIP-CAM02-108': {
     clip_id: 'CLIP-CAM02-108',
+    poselift_clip_id: '06_0279',
     camera_id: 'CAM-02',
     camera_location: 'Гол тавиур',
     source_type: 'demo_clip',
@@ -243,11 +253,12 @@ export const INITIAL_VIDEO_CLIPS: Record<string, VideoClipItem> = {
     post_seconds: 5,
     event_offset_sec: 5.0,
     duration_seconds: 13.0,
-    clip_window: '14:05:46 – 14:05:59 (-5с өмнө / +5с дараа)',
+    clip_window: 'PoseLift Test 06_0279 · 14:05:46 – 14:05:59 (-5с өмнө / +5с дараа)',
     event_timestamp: '2026-12-06 14:05:51',
   },
   'CLIP-CAM03-107': {
     clip_id: 'CLIP-CAM03-107',
+    poselift_clip_id: '03_0247',
     camera_id: 'CAM-03',
     camera_location: 'Кассны хэсэг',
     source_type: 'demo_clip',
@@ -256,11 +267,12 @@ export const INITIAL_VIDEO_CLIPS: Record<string, VideoClipItem> = {
     post_seconds: 5,
     event_offset_sec: 5.0,
     duration_seconds: 13.0,
-    clip_window: '20:33:09 – 20:33:22 (-5с өмнө / +5с дараа)',
+    clip_window: 'PoseLift Test 03_0247 · 20:33:09 – 20:33:22 (-5с өмнө / +5с дараа)',
     event_timestamp: '2026-12-05 20:33:14',
   },
   'CLIP-CAM02-106': {
     clip_id: 'CLIP-CAM02-106',
+    poselift_clip_id: '04_0302',
     camera_id: 'CAM-02',
     camera_location: 'Гол тавиур',
     source_type: 'demo_clip',
@@ -269,11 +281,12 @@ export const INITIAL_VIDEO_CLIPS: Record<string, VideoClipItem> = {
     post_seconds: 5,
     event_offset_sec: 5.0,
     duration_seconds: 13.0,
-    clip_window: '16:28:42 – 16:28:55 (-5с өмнө / +5с дараа)',
+    clip_window: 'PoseLift Test 04_0302 · 16:28:42 – 16:28:55 (-5с өмнө / +5с дараа)',
     event_timestamp: '2026-12-05 16:28:47',
   },
   'CLIP-CAM02-105': {
     clip_id: 'CLIP-CAM02-105',
+    poselift_clip_id: '04_0237',
     camera_id: 'CAM-02',
     camera_location: 'Гол тавиур',
     source_type: 'demo_clip',
@@ -282,11 +295,12 @@ export const INITIAL_VIDEO_CLIPS: Record<string, VideoClipItem> = {
     post_seconds: 5,
     event_offset_sec: 5.0,
     duration_seconds: 13.0,
-    clip_window: '18:11:58 – 18:12:11 (-5с өмнө / +5с дараа)',
+    clip_window: 'PoseLift Test 04_0237 · 18:11:58 – 18:12:11 (-5с өмнө / +5с дараа)',
     event_timestamp: '2026-12-04 18:12:03',
   },
   'CLIP-CAM02-104': {
     clip_id: 'CLIP-CAM02-104',
+    poselift_clip_id: '03_0248',
     camera_id: 'CAM-02',
     camera_location: 'Гол тавиур',
     source_type: 'demo_clip',
@@ -295,11 +309,12 @@ export const INITIAL_VIDEO_CLIPS: Record<string, VideoClipItem> = {
     post_seconds: 5,
     event_offset_sec: 5.0,
     duration_seconds: 13.0,
-    clip_window: '15:40:24 – 15:40:37 (-5с өмнө / +5с дараа)',
+    clip_window: 'PoseLift Test 03_0248 · 15:40:24 – 15:40:37 (-5с өмнө / +5с дараа)',
     event_timestamp: '2026-12-03 15:40:29',
   },
   'CLIP-CAM01-103': {
     clip_id: 'CLIP-CAM01-103',
+    poselift_clip_id: '03_0247',
     camera_id: 'CAM-01',
     camera_location: 'Үүдний хэсэг',
     source_type: 'demo_clip',
@@ -308,7 +323,7 @@ export const INITIAL_VIDEO_CLIPS: Record<string, VideoClipItem> = {
     post_seconds: 5,
     event_offset_sec: 5.0,
     duration_seconds: 13.0,
-    clip_window: '12:19:39 – 12:19:52 (-5с өмнө / +5с дараа)',
+    clip_window: 'PoseLift Test 03_0247 · 12:19:39 – 12:19:52 (-5с өмнө / +5с дараа)',
     event_timestamp: '2026-12-02 12:19:44',
   },
 };
@@ -758,8 +773,12 @@ export function createSimulatedAlert(
     sequenceText = 'Хэвийн зогсолт → Буцах алхалт';
   }
 
+  const poseliftSeqId =
+    ALERT_POSELIFT_SEQUENCE_IDS[existingCount % ALERT_POSELIFT_SEQUENCE_IDS.length];
+
   const videoClip: VideoClipItem = {
     clip_id: clipId,
+    poselift_clip_id: poseliftSeqId,
     camera_id: cameraId,
     camera_location: cameraLocation,
     source_type: cameraStatus === 'Офлайн' ? 'unavailable' : 'demo_clip',
@@ -771,7 +790,7 @@ export function createSimulatedAlert(
     clip_window:
       cameraStatus === 'Офлайн'
         ? `Бичлэгийн эх үүсвэр холбогдоогүй (${cameraId} холболт тасарсан)`
-        : `${nowStr.slice(11)} орчим (-5с өмнө / +5с дараа)`,
+        : `PoseLift Test ${poseliftSeqId} · ${nowStr.slice(11)} (-5с өмнө / +5с дараа)`,
     event_timestamp: nowStr,
   };
 

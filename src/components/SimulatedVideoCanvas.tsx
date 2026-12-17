@@ -1,7 +1,13 @@
 import React, { useEffect, useRef } from 'react';
+import {
+  CAMERA_POSELIFT_CLIP_MAP,
+  POSELIFT_TEST_CLIPS,
+  PoseLiftTestClip,
+} from '../data/poseliftTestClips';
 
 interface SimulatedVideoCanvasProps {
   cameraId: string;
+  poseliftClipId?: string;
   mode: 'live' | 'clip';
   isOnline?: boolean;
   hasAlert?: boolean;
@@ -11,6 +17,25 @@ interface SimulatedVideoCanvasProps {
   className?: string;
 }
 
+const COCO17_BONES: readonly [number, number][] = [
+  [0, 1],
+  [0, 2],
+  [1, 3],
+  [2, 4],
+  [5, 6],
+  [5, 7],
+  [7, 9],
+  [6, 8],
+  [8, 10],
+  [5, 11],
+  [6, 12],
+  [11, 12],
+  [11, 13],
+  [13, 15],
+  [12, 14],
+  [14, 16],
+];
+
 function getZoneBackdrop(cameraId: string): string {
   if (cameraId === 'CAM-01') return '/src/assets/images/zone_entrance_arch_1797433661448.jpg';
   if (cameraId === 'CAM-03') return '/src/assets/images/zone_checkout_desk_1797433660550.jpg';
@@ -18,8 +43,17 @@ function getZoneBackdrop(cameraId: string): string {
   return '/src/assets/images/camera_aisle_preview_1797388133578.jpg';
 }
 
+function resolvePoseLiftClip(cameraId: string, poseliftClipId?: string): PoseLiftTestClip {
+  if (poseliftClipId && POSELIFT_TEST_CLIPS[poseliftClipId]) {
+    return POSELIFT_TEST_CLIPS[poseliftClipId];
+  }
+  const mappedId = CAMERA_POSELIFT_CLIP_MAP[cameraId] || '03_0267';
+  return POSELIFT_TEST_CLIPS[mappedId] || Object.values(POSELIFT_TEST_CLIPS)[0];
+}
+
 export const SimulatedVideoCanvas: React.FC<SimulatedVideoCanvasProps> = ({
   cameraId,
+  poseliftClipId,
   mode,
   isOnline = true,
   hasAlert = false,
@@ -32,9 +66,26 @@ export const SimulatedVideoCanvas: React.FC<SimulatedVideoCanvasProps> = ({
   const imgRef = useRef<HTMLImageElement | null>(null);
   const imgReadyRef = useRef(false);
 
-  // Keep dynamic props accessible inside rAF without restarting loop
-  const propsRef = useRef({ mode, isOnline, hasAlert, scrubSec, durationSec, mlScore, cameraId });
-  propsRef.current = { mode, isOnline, hasAlert, scrubSec, durationSec, mlScore, cameraId };
+  const propsRef = useRef({
+    mode,
+    isOnline,
+    hasAlert,
+    scrubSec,
+    durationSec,
+    mlScore,
+    cameraId,
+    poseliftClipId,
+  });
+  propsRef.current = {
+    mode,
+    isOnline,
+    hasAlert,
+    scrubSec,
+    durationSec,
+    mlScore,
+    cameraId,
+    poseliftClipId,
+  };
 
   useEffect(() => {
     const img = new Image();
@@ -65,6 +116,7 @@ export const SimulatedVideoCanvas: React.FC<SimulatedVideoCanvasProps> = ({
         durationSec: dur,
         mlScore: score,
         cameraId: camId,
+        poseliftClipId: clipOverrideId,
       } = propsRef.current;
 
       const w = canvas.width;
@@ -74,7 +126,6 @@ export const SimulatedVideoCanvas: React.FC<SimulatedVideoCanvasProps> = ({
       if (!online) {
         ctx.fillStyle = '#0c0c0b';
         ctx.fillRect(0, 0, w, h);
-        // Subtle offline static bar
         const scanY = ((now * 0.05) % (h + 40)) - 20;
         const grad = ctx.createLinearGradient(0, scanY - 12, 0, scanY + 12);
         grad.addColorStop(0, 'rgba(255,255,255,0)');
@@ -86,19 +137,33 @@ export const SimulatedVideoCanvas: React.FC<SimulatedVideoCanvasProps> = ({
         return;
       }
 
+      const clip = resolvePoseLiftClip(camId, clipOverrideId);
+      const totalFrames = Math.max(1, clip.frames.length);
       const elapsed = (now - startTime) / 1000;
-      // Compute normalized timeline progress (0..1)
-      const camSeed = (camId.charCodeAt(camId.length - 1) || 1) * 1.7;
+      const camSeed = (camId.charCodeAt(camId.length - 1) || 1) * 7;
+
+      // Map either scrubber progress (clip mode) or continuous playback from frame 0 -> end (live mode)
+      const maxCursor = Math.max(1, totalFrames - 1);
       const tNorm =
         curMode === 'clip'
-          ? Math.max(0, Math.min(1, curScrub / Math.max(1, dur)))
-          : ((elapsed * 0.11 + camSeed * 0.15) % 1);
+          ? Math.max(0, Math.min(1, curScrub / Math.max(0.5, dur)))
+          : ((elapsed * 9) % maxCursor) / maxCursor;
 
-      // Draw CCTV background with subtle pan & breathing zoom
+      const fCursor = tNorm * Math.max(0, totalFrames - 1);
+      const idxA = Math.min(totalFrames - 1, Math.max(0, Math.floor(fCursor)));
+      const idxB = Math.min(totalFrames - 1, idxA + 1);
+      const alpha = fCursor - idxA;
+
+      const frameIdA = clip.frames[idxA];
+      const frameIdB = clip.frames[idxB];
+      const isGtAnomaly = (clip.gt[idxA] ?? 0) > 0;
+      const inAnomalyWindow = isGtAnomaly && (curMode === 'clip' || alertActive || clip.anomalyCount > 0);
+
+      // Draw store CCTV zone backdrop with subtle optical stabilization drift
       ctx.save();
-      const zoom = 1.03 + Math.sin(elapsed * 0.35 + camSeed) * 0.012;
-      const panX = Math.sin(elapsed * 0.25 + camSeed) * 6;
-      const panY = Math.cos(elapsed * 0.2 + camSeed) * 3;
+      const zoom = 1.03 + Math.sin(elapsed * 0.25 + camSeed) * 0.008;
+      const panX = Math.sin(elapsed * 0.18 + camSeed) * 4;
+      const panY = Math.cos(elapsed * 0.14 + camSeed) * 2;
       if (imgReadyRef.current && imgRef.current) {
         const iw = imgRef.current.width;
         const ih = imgRef.current.height;
@@ -115,187 +180,184 @@ export const SimulatedVideoCanvas: React.FC<SimulatedVideoCanvasProps> = ({
       }
       ctx.restore();
 
-      // CCTV contrast vignette & grading
+      // CCTV vignette & subtle contrast grading so skeletons read cleanly
       const vig = ctx.createRadialGradient(w * 0.5, h * 0.5, w * 0.2, w * 0.5, h * 0.5, w * 0.72);
-      vig.addColorStop(0, 'rgba(0, 0, 0, 0.16)');
-      vig.addColorStop(1, 'rgba(0, 0, 0, 0.72)');
+      vig.addColorStop(0, 'rgba(0, 0, 0, 0.22)');
+      vig.addColorStop(1, 'rgba(0, 0, 0, 0.76)');
       ctx.fillStyle = vig;
       ctx.fillRect(0, 0, w, h);
 
-      // Subtle rolling horizontal scanlines
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.14)';
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.12)';
       for (let y = 0; y < h; y += 4) {
         ctx.fillRect(0, y, w, 1);
       }
 
-      // Compute subject motion & PoseLift skeleton coordinates
-      const inAnomalyWindow =
-        curMode === 'clip'
-          ? curScrub >= 4.5 && curScrub <= 8.5
-          : alertActive && Math.sin(elapsed * 1.1) > -0.15;
-
-      // Person X trajectory across aisle
-      let px = w * (0.24 + tNorm * 0.52);
-      let py = h * 0.42;
-      let torsoLean = 0;
-      let reachExtend = 0;
-      let walkSwing = Math.sin(tNorm * Math.PI * 10);
-
-      if (curMode === 'clip') {
-        if (curScrub < 5.0) {
-          const p = curScrub / 5.0;
-          px = w * (0.22 + p * 0.28);
-          py = h * (0.45 - p * 0.03);
-        } else if (curScrub <= 8.0) {
-          const p = (curScrub - 5.0) / 3.0;
-          px = w * 0.5 + Math.sin(p * Math.PI) * 10;
-          py = h * 0.42;
-          torsoLean = Math.sin(p * Math.PI) * 16;
-          reachExtend = Math.sin(p * Math.PI) * 28;
-          walkSwing = 0.2;
-        } else {
-          const p = (curScrub - 8.0) / 5.0;
-          px = w * (0.5 + p * 0.32);
-          py = h * (0.42 + p * 0.04);
-        }
-      } else {
-        px = w * (0.3 + Math.sin(elapsed * 0.45 + camSeed) * 0.18);
-        py = h * (0.43 + Math.cos(elapsed * 0.9 + camSeed) * 0.015);
-        torsoLean = inAnomalyWindow ? Math.sin(elapsed * 2.6) * 14 : Math.sin(elapsed * 1.2) * 4;
-        reachExtend = inAnomalyWindow ? 18 + Math.sin(elapsed * 3.1) * 10 : Math.sin(elapsed * 1.5) * 6;
-      }
-
       const skelColor = inAnomalyWindow ? '#ed5145' : '#a5efd9';
-      const boxStroke = inAnomalyWindow ? 'rgba(237, 81, 69, 0.92)' : 'rgba(165, 239, 217, 0.72)';
+      const boxStroke = inAnomalyWindow ? 'rgba(237, 81, 69, 0.92)' : 'rgba(165, 239, 217, 0.74)';
       const boxFill = inAnomalyWindow ? 'rgba(237, 81, 69, 0.14)' : 'rgba(165, 239, 217, 0.06)';
 
-      // Draw translucent motion trail behind subject
-      ctx.save();
-      ctx.strokeStyle = inAnomalyWindow ? 'rgba(237, 81, 69, 0.4)' : 'rgba(165, 239, 217, 0.28)';
-      ctx.lineWidth = 2;
-      ctx.setLineDash([4, 4]);
-      ctx.beginPath();
-      ctx.moveTo(w * 0.25, h * 0.72);
-      ctx.quadraticCurveTo(px - 28, h * 0.7, px, py + 95);
-      ctx.stroke();
-      ctx.restore();
+      // Render every tracked PoseLift person present at the current test frame
+      const trackEntries = Object.entries(clip.tracks);
+      let drawnPersons = 0;
 
-      // Silhouette body backing
-      ctx.save();
-      ctx.fillStyle = 'rgba(14, 16, 15, 0.55)';
-      ctx.beginPath();
-      ctx.ellipse(px, py + 98, 22, 6, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
+      trackEntries.forEach(([pid, frameMap], personOrder) => {
+        const jointsA = frameMap[String(frameIdA)];
+        if (!jointsA) return;
+        const jointsB = frameMap[String(frameIdB)];
 
-      // Bounding Box with corner brackets
-      const bx = px - 38;
-      const by = py - 58;
-      const bw = 76;
-      const bh = 160;
-      ctx.fillStyle = boxFill;
-      ctx.fillRect(bx, by, bw, bh);
-      ctx.strokeStyle = boxStroke;
-      ctx.lineWidth = 1.5;
-      ctx.setLineDash([5, 4]);
-      ctx.strokeRect(bx, by, bw, bh);
-      ctx.setLineDash([]);
+        // Interpolate PoseLift COCO-17 keypoints into canvas pixel space
+        const pts: { x: number; y: number; conf: number }[] = jointsA.map((ja, jIdx) => {
+          const jb = jointsB?.[jIdx];
+          const useInterp = jb && ja[2] >= 0.12 && jb[2] >= 0.12;
+          const nx = useInterp ? ja[0] + (jb[0] - ja[0]) * alpha : ja[0];
+          const ny = useInterp ? ja[1] + (jb[1] - ja[1]) * alpha : ja[1];
+          const conf = ja[2];
+          return {
+            x: nx * w,
+            y: ny * h,
+            conf,
+          };
+        });
 
-      // Solid corner reticles
-      const corner = 11;
-      ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      // Top-left
-      ctx.moveTo(bx, by + corner);
-      ctx.lineTo(bx, by);
-      ctx.lineTo(bx + corner, by);
-      // Top-right
-      ctx.moveTo(bx + bw - corner, by);
-      ctx.lineTo(bx + bw, by);
-      ctx.lineTo(bx + bw, by + corner);
-      // Bottom-left
-      ctx.moveTo(bx, by + bh - corner);
-      ctx.lineTo(bx, by + bh);
-      ctx.lineTo(bx + corner, by + bh);
-      // Bottom-right
-      ctx.moveTo(bx + bw - corner, by + bh);
-      ctx.lineTo(bx + bw, by + bh);
-      ctx.lineTo(bx + bw, by + bh - corner);
-      ctx.stroke();
+        const validPts = pts.filter((pt) => pt.conf >= 0.14);
+        if (validPts.length < 4) return;
+        drawnPersons++;
 
-      // Articulated 17-point PoseLift Skeleton
-      const head = { x: px + torsoLean * 0.4, y: py - 38 };
-      const neck = { x: px + torsoLean * 0.3, y: py - 22 };
-      const lShoulder = { x: neck.x - 16, y: neck.y + 4 };
-      const rShoulder = { x: neck.x + 16, y: neck.y + 4 };
-      const lElbow = { x: lShoulder.x - 9, y: lShoulder.y + 22 - walkSwing * 5 };
-      const lHand = { x: lElbow.x - 4 + reachExtend * 0.3, y: lElbow.y + 20 };
-      const rElbow = { x: rShoulder.x + 10 + reachExtend * 0.45, y: rShoulder.y + 18 - reachExtend * 0.25 };
-      const rHand = { x: rElbow.x + 10 + reachExtend * 0.55, y: rElbow.y - reachExtend * 0.4 };
-      const pelvis = { x: px, y: py + 28 };
-      const lKnee = { x: pelvis.x - 10 + walkSwing * 8, y: pelvis.y + 32 };
-      const rKnee = { x: pelvis.x + 10 - walkSwing * 8, y: pelvis.y + 32 };
-      const lFoot = { x: lKnee.x - 2 + walkSwing * 11, y: pelvis.y + 66 };
-      const rFoot = { x: rKnee.x + 2 - walkSwing * 11, y: pelvis.y + 66 };
+        let minX = w;
+        let maxX = 0;
+        let minY = h;
+        let maxY = 0;
+        validPts.forEach((pt) => {
+          if (pt.x < minX) minX = pt.x;
+          if (pt.x > maxX) maxX = pt.x;
+          if (pt.y < minY) minY = pt.y;
+          if (pt.y > maxY) maxY = pt.y;
+        });
 
-      const bones: [{ x: number; y: number }, { x: number; y: number }][] = [
-        [head, neck],
-        [lShoulder, rShoulder],
-        [neck, pelvis],
-        [lShoulder, lElbow],
-        [lElbow, lHand],
-        [rShoulder, rElbow],
-        [rElbow, rHand],
-        [pelvis, lKnee],
-        [lKnee, lFoot],
-        [pelvis, rKnee],
-        [rKnee, rFoot],
-      ];
+        const primaryTrack = clip.primaryPid ? pid === clip.primaryPid : personOrder === 0;
 
-      ctx.strokeStyle = skelColor;
-      ctx.lineWidth = 2;
-      ctx.lineCap = 'round';
-      bones.forEach(([a, b]) => {
+        // Subtle trajectory trail across past 8 PoseLift frames for this subject
+        ctx.save();
+        ctx.strokeStyle =
+          primaryTrack && inAnomalyWindow ? 'rgba(237, 81, 69, 0.42)' : 'rgba(165, 239, 217, 0.30)';
+        ctx.lineWidth = 1.8;
+        ctx.setLineDash([4, 4]);
         ctx.beginPath();
-        ctx.moveTo(a.x, a.y);
-        ctx.lineTo(b.x, b.y);
+        let trailStarted = false;
+        for (let back = 10; back >= 0; back -= 2) {
+          const histIdx = Math.max(0, idxA - back);
+          const histFid = clip.frames[histIdx];
+          const hJoints = frameMap[String(histFid)];
+          if (!hJoints) continue;
+          const lHip = hJoints[11];
+          const rHip = hJoints[12];
+          if (!lHip || !rHip || (lHip[2] < 0.12 && rHip[2] < 0.12)) continue;
+          const hx = ((lHip[0] + rHip[0]) * 0.5) * w;
+          const hy = ((lHip[1] + rHip[1]) * 0.5) * h + 18;
+          if (!trailStarted) {
+            ctx.moveTo(hx, hy);
+            trailStarted = true;
+          } else {
+            ctx.lineTo(hx, hy);
+          }
+        }
+        if (trailStarted) ctx.stroke();
+        ctx.restore();
+
+        // Tight dynamic bounding box around detected keypoints
+        const bx = Math.max(8, minX - 18);
+        const by = Math.max(24, minY - 20);
+        const bw = Math.min(w - bx - 8, Math.max(44, maxX - minX + 36));
+        const bh = Math.min(h - by - 8, Math.max(64, maxY - minY + 34));
+
+        ctx.fillStyle = primaryTrack ? boxFill : 'rgba(165, 239, 217, 0.04)';
+        ctx.fillRect(bx, by, bw, bh);
+        ctx.strokeStyle = primaryTrack ? boxStroke : 'rgba(165, 239, 217, 0.58)';
+        ctx.lineWidth = 1.4;
+        ctx.setLineDash([5, 4]);
+        ctx.strokeRect(bx, by, bw, bh);
+        ctx.setLineDash([]);
+
+        // Solid corner reticles
+        const corner = 10;
+        ctx.lineWidth = 2.1;
+        ctx.beginPath();
+        ctx.moveTo(bx, by + corner);
+        ctx.lineTo(bx, by);
+        ctx.lineTo(bx + corner, by);
+        ctx.moveTo(bx + bw - corner, by);
+        ctx.lineTo(bx + bw, by);
+        ctx.lineTo(bx + bw, by + corner);
+        ctx.moveTo(bx, by + bh - corner);
+        ctx.lineTo(bx, by + bh);
+        ctx.lineTo(bx + corner, by + bh);
+        ctx.moveTo(bx + bw - corner, by + bh);
+        ctx.lineTo(bx + bw, by + bh);
+        ctx.lineTo(bx + bw, by + bh - corner);
         ctx.stroke();
+
+        // Draw anatomical COCO-17 bones from real PoseLift coordinates
+        ctx.strokeStyle = primaryTrack ? skelColor : '#a5efd9';
+        ctx.lineWidth = 2.1;
+        ctx.lineCap = 'round';
+        COCO17_BONES.forEach(([aIdx, bIdx]) => {
+          const pa = pts[aIdx];
+          const pb = pts[bIdx];
+          if (!pa || !pb || pa.conf < 0.14 || pb.conf < 0.14) return;
+          ctx.beginPath();
+          ctx.moveTo(pa.x, pa.y);
+          ctx.lineTo(pb.x, pb.y);
+          ctx.stroke();
+        });
+
+        // Connect nose (0) to virtual neck midpoint(5, 6) for clear head-torso anchor
+        const nose = pts[0];
+        const ls = pts[5];
+        const rs = pts[6];
+        if (nose && ls && rs && nose.conf >= 0.14 && ls.conf >= 0.14 && rs.conf >= 0.14) {
+          ctx.beginPath();
+          ctx.moveTo(nose.x, nose.y);
+          ctx.lineTo((ls.x + rs.x) * 0.5, (ls.y + rs.y) * 0.5);
+          ctx.stroke();
+        }
+
+        // Draw PoseLift joints (wrists highlight coral red when GT anomaly is active)
+        pts.forEach((pt, jIdx) => {
+          if (pt.conf < 0.14) return;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, jIdx === 0 ? 4.8 : jIdx === 9 || jIdx === 10 ? 3.5 : 2.6, 0, Math.PI * 2);
+          ctx.fillStyle =
+            (jIdx === 9 || jIdx === 10) && isGtAnomaly && primaryTrack ? '#ed5145' : '#efece6';
+          ctx.fill();
+        });
+
+        const trackPct =
+          primaryTrack && isGtAnomaly
+            ? Math.round(Math.max(0.76, score) * 100)
+            : clip.anomalyCount === 0
+              ? 21
+              : Math.max(22, Math.round(score * 32));
+
+        ctx.font = '600 10.5px "JetBrains Mono", monospace';
+        ctx.fillStyle = primaryTrack && isGtAnomaly ? '#ed5145' : '#a5efd9';
+        ctx.fillText(`TRK:${pid} · ${trackPct}%`, bx, Math.max(16, by - 6));
       });
 
-      const joints = [head, neck, lShoulder, rShoulder, lElbow, lHand, rElbow, rHand, pelvis, lKnee, rKnee, lFoot, rFoot];
-      joints.forEach((pt, idx) => {
-        ctx.beginPath();
-        ctx.arc(pt.x, pt.y, idx === 0 ? 5.5 : 2.8, 0, Math.PI * 2);
-        ctx.fillStyle = idx === 7 && inAnomalyWindow ? '#ed5145' : '#efece6';
-        ctx.fill();
-      });
+      // Top-left PoseLift Test frame & clip identifier
+      const lastFrame = clip.frames[clip.frames.length - 1] ?? totalFrames;
+      ctx.font = '600 10px "JetBrains Mono", monospace';
+      ctx.fillStyle = 'rgba(239, 236, 230, 0.88)';
+      ctx.fillText(
+        `POSELIFT TEST ${clip.clipId} · F${String(frameIdA).padStart(3, '0')}/${String(lastFrame).padStart(3, '0')}${drawnPersons > 1 ? ` · ${drawnPersons}P` : ''}`,
+        14,
+        21
+      );
 
-      // Live tracking label above bounding box
-      const livePct = curMode === 'clip'
-        ? inAnomalyWindow
-          ? Math.round(score * 100)
-          : Math.max(24, Math.round(score * 48))
-        : alertActive
-          ? Math.round(74 + Math.sin(elapsed * 2) * 12)
-          : Math.round(22 + Math.sin(elapsed * 1.4) * 8);
-
-      ctx.font = '600 11px "JetBrains Mono", monospace';
-      ctx.fillStyle = inAnomalyWindow ? '#ed5145' : '#a5efd9';
-      ctx.fillText(`ID:01 · ${livePct}%`, bx, by - 7);
-
-      // Subtle corner REC indicator & live millisecond counter
-      const ms = String(Math.floor((now % 1000))).padStart(3, '0');
-      const d = new Date();
-      const ts = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}.${ms}`;
-      ctx.font = '500 10px "JetBrains Mono", monospace';
-      ctx.fillStyle = 'rgba(239, 236, 230, 0.8)';
-      ctx.fillText(`${curMode === 'clip' ? 'CLIP' : 'LIVE'} ${ts}`, 14, 22);
-
-      // Red recording indicator dot in top-right corner of canvas feed
+      // Top-right GT / anomaly status indicator dot
       if (Math.floor(elapsed * 2) % 2 === 0 || curMode === 'clip') {
         ctx.beginPath();
-        ctx.arc(w - 20, 18, 3.5, 0, Math.PI * 2);
-        ctx.fillStyle = inAnomalyWindow ? '#ed5145' : '#5fb477';
+        ctx.arc(w - 18, 17, 3.5, 0, Math.PI * 2);
+        ctx.fillStyle = isGtAnomaly ? '#ed5145' : '#5fb477';
         ctx.fill();
       }
 
