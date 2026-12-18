@@ -44,13 +44,6 @@ export interface TrackedPoseFrame {
   keypoints: [number, number, number][];
 }
 
-export interface TimelineChartPoint {
-  sec: number;
-  nll: number;
-  ai_pct: number;
-  person_id: string;
-}
-
 export interface BrowserVideoAnalysisResult {
   model_source: 'Dec04_1858';
   pose_source: string;
@@ -75,7 +68,6 @@ export interface BrowserVideoAnalysisResult {
   windows: StgNfWindowMetadata[];
   review_candidates: StgNfWindowMetadata[];
   people: PersonAnalysisSummary[];
-  timeline: TimelineChartPoint[];
   // Keyed by sampled frame index (0 .. sampled_frames - 1)
   frame_poses: Record<number, TrackedPoseFrame[]>;
 }
@@ -655,41 +647,6 @@ export async function analyzeUploadedVideoInBrowser(
       })
       .sort((a, b) => b.peak_ai_pct - a.peak_ai_pct);
 
-    // Build chart timeline evenly bucketed across the video (up to ~18 points)
-    const bucketSize = Math.max(0.5, maxSec / 16);
-    const timeline: TimelineChartPoint[] = [];
-    for (let t = 0; t <= maxSec + 0.01; t += bucketSize) {
-      const clampedT = Number(Math.min(maxSec, t).toFixed(1));
-      const covering = windows.filter((w) => clampedT >= w.start_sec - 0.4 && clampedT <= w.end_sec + 0.4);
-      if (covering.length > 0) {
-        const top = covering.reduce((b, c) => (c.nll > b.nll ? c : b));
-        timeline.push({
-          sec: clampedT,
-          nll: top.nll,
-          ai_pct: Math.round(top.ai_probability * 100),
-          person_id: top.person_id,
-        });
-      } else {
-        // Use nearest window if sparse
-        let nearest = windows[0];
-        let bestDist = Infinity;
-        for (const w of windows) {
-          const mid = (w.start_sec + w.end_sec) * 0.5;
-          const d = Math.abs(mid - clampedT);
-          if (d < bestDist) {
-            bestDist = d;
-            nearest = w;
-          }
-        }
-        timeline.push({
-          sec: clampedT,
-          nll: nearest.nll,
-          ai_pct: Math.round(nearest.ai_probability * 100),
-          person_id: nearest.person_id,
-        });
-      }
-    }
-
     onProgress?.(100, 'Completed');
 
     return {
@@ -716,7 +673,6 @@ export async function analyzeUploadedVideoInBrowser(
       windows,
       review_candidates: reviewCandidates,
       people,
-      timeline,
       frame_poses: framePoses,
     };
   } finally {

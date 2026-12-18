@@ -111,7 +111,7 @@ export const VideoClipPlayer: React.FC<VideoClipPlayerProps> = ({
     }
     drawTrackedPosesOverlay(ctx, canvas.width, canvas.height, currentFramePoses, {
       flaggedPersonIds: new Set(videoClip?.flagged_person_ids || []),
-      showCoordinates: true,
+      showCoordinates: false,
       compact: true,
       personAiPctMap: videoClip?.person_ai_pct_map,
     });

@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
-  Crosshair,
   Download,
   Eye,
   EyeOff,
@@ -48,6 +47,13 @@ const TEST_VIDEOS = [
     metaMn: '8.0с · ID 01 ~88% / ID 02 ~51%',
     metaEn: '8.0s · ID 01 ~88% / ID 02 ~51%',
   },
+  {
+    filename: '04_normal_shopping.mp4',
+    titleMn: 'Энгийн худалдан авалт (сэжиггүй)',
+    titleEn: 'Normal shopping (no alert)',
+    metaMn: '7.5с · AI ~22% · Бага',
+    metaEn: '7.5s · AI ~22% · Low',
+  },
 ] as const;
 
 interface Props {
@@ -77,9 +83,8 @@ export function VideoUploadModal({
   const [currentTime, setCurrentTime] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [loopPeakWindow, setLoopPeakWindow] = useState(false);
-  const [showCoords, setShowCoords] = useState(true);
+  const [showSkeleton, setShowSkeleton] = useState(true);
   const [selectedPersonId, setSelectedPersonId] = useState<string | null>(null);
-  const [chartMetric, setChartMetric] = useState<'nll' | 'ai'>('ai');
   const [loadingSample, setLoadingSample] = useState<string | null>(null);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -155,7 +160,7 @@ export function VideoUploadModal({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    if (!result) {
+    if (!result || !showSkeleton) {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       return;
     }
@@ -176,11 +181,11 @@ export function VideoUploadModal({
     drawTrackedPosesOverlay(ctx, canvas.width, canvas.height, currentPoses, {
       flaggedPersonIds: flaggedIds,
       selectedPersonId,
-      showCoordinates: showCoords,
+      showCoordinates: false,
       compact: true,
       personAiPctMap: aiMap,
     });
-  }, [result, currentPoses, showCoords, selectedPersonId]);
+  }, [result, currentPoses, showSkeleton, selectedPersonId]);
 
   useEffect(() => {
     const vid = videoRef.current;
@@ -362,75 +367,6 @@ export function VideoUploadModal({
 
     onAnalysisComplete(newAlert, newClip);
   };
-
-  // Compact responsive SVG chart geometry for 540px dialog
-  const chartGeom = useMemo(() => {
-    if (!result || result.timeline.length === 0) return null;
-    const pts = result.timeline;
-    const w = 460;
-    const h = 180;
-    const padL = 38;
-    const padR = 12;
-    const padT = 14;
-    const padB = 26;
-    const plotW = w - padL - padR;
-    const plotH = h - padT - padB;
-
-    const isNll = chartMetric === 'nll';
-    const rawVals = pts.map((p) => (isNll ? p.nll : p.ai_pct));
-    const minVal = isNll
-      ? Math.max(0.75, Math.floor(Math.min(...rawVals, 1.4) * 4) / 4)
-      : 0;
-    const maxVal = isNll
-      ? Math.max(3.5, Math.ceil(Math.max(...rawVals, 2.5) * 4) / 4)
-      : 100;
-    const range = Math.max(0.25, maxVal - minVal);
-    const maxSec = Math.max(1, result.duration_sec);
-
-    const xOf = (sec: number) => padL + (Math.min(maxSec, Math.max(0, sec)) / maxSec) * plotW;
-    const yOf = (val: number) =>
-      padT + plotH - ((Math.min(maxVal, Math.max(minVal, val)) - minVal) / range) * plotH;
-
-    const coords = pts.map((p) => ({
-      ...p,
-      x: xOf(p.sec),
-      y: yOf(isNll ? p.nll : p.ai_pct),
-    }));
-
-    const linePath = coords
-      .map((c, idx) => `${idx === 0 ? 'M' : 'L'} ${c.x.toFixed(1)} ${c.y.toFixed(1)}`)
-      .join(' ');
-
-    const yTicks = [0, 0.25, 0.5, 0.75, 1].map((t) => {
-      const val = minVal + range * t;
-      return {
-        y: yOf(val),
-        label: isNll ? val.toFixed(2).replace(/\.00$/, '') : `${Math.round(val)}%`,
-      };
-    });
-
-    const stepSec = maxSec <= 10 ? 2 : maxSec <= 30 ? 5 : 10;
-    const xTicks: { x: number; label: string }[] = [];
-    for (let s = 0; s <= maxSec + 0.01; s += stepSec) {
-      xTicks.push({ x: xOf(s), label: `${Math.round(s)}s` });
-    }
-
-    return {
-      w,
-      h,
-      padT,
-      padB,
-      plotH,
-      coords,
-      linePath,
-      yTicks,
-      xTicks,
-      bandX1: xOf(winStart),
-      bandX2: xOf(winEnd),
-      playX: xOf(currentTime),
-      peakX: xOf(activePeakSec),
-    };
-  }, [result, chartMetric, winStart, winEnd, currentTime, activePeakSec]);
 
   if (!open || typeof document === 'undefined') return null;
 
@@ -638,15 +574,15 @@ export function VideoUploadModal({
               {result && (
                 <button
                   type="button"
-                  onClick={() => setShowCoords((v) => !v)}
+                  onClick={() => setShowSkeleton((v) => !v)}
                   className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10.5px] font-semibold transition-colors cursor-pointer ${
-                    showCoords
+                    showSkeleton
                       ? 'border-[#161616] dark:border-[#a5efd9] bg-[#161616] text-[#efece6] dark:bg-[#a5efd9]/15 dark:text-[#a5efd9]'
                       : 'border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] text-[#65635e] dark:text-[#8e8c87]'
                   }`}
                 >
-                  {showCoords ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
-                  {lang === 'en' ? 'Skeleton & Coords' : 'Араг яс / Координат'}
+                  {showSkeleton ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
+                  {lang === 'en' ? 'Skeleton' : 'Араг яс'}
                 </button>
               )}
             </div>
@@ -755,50 +691,6 @@ export function VideoUploadModal({
                     {result.duration_sec.toFixed(1)}s
                   </span>
                 </div>
-
-                {showCoords && currentPoses.length > 0 && (
-                  <div className="rounded-[12px] border border-[#e7e4de] dark:border-[#262523] bg-[#ffffff] dark:bg-[#111110] p-2.5 space-y-1.5">
-                    <div className="flex items-center justify-between text-[10.5px] text-[#65635e] dark:text-[#8e8c87]">
-                      <span className="inline-flex items-center gap-1 font-semibold text-[#161616] dark:text-[#efece6]">
-                        <Crosshair className="w-3 h-3 text-[#237a4b] dark:text-[#5fb477]" />
-                        {lang === 'en'
-                          ? `Joint Coordinates @ ${currentTime.toFixed(2)}s`
-                          : `Үе мөчний координат (${currentTime.toFixed(2)}с)`}
-                      </span>
-                      <span className="font-mono-tabular">
-                        {result.video_width}×{result.video_height}
-                      </span>
-                    </div>
-                    <div className="space-y-1.5">
-                      {currentPoses.map((pose) => {
-                        const nose = pose.keypoints[0];
-                        const lWri = pose.keypoints[9];
-                        const rWri = pose.keypoints[10];
-                        const lHip = pose.keypoints[11];
-                        return (
-                          <div
-                            key={pose.person_id}
-                            className="rounded-[8px] border border-[#e7e4de] dark:border-[#262523] bg-[#f7f5f0] dark:bg-[#161616] px-2 py-1.5 font-mono-tabular text-[10px] grid grid-cols-2 gap-x-2 gap-y-0.5 text-[#5e5c57] dark:text-[#bfbcb7]"
-                          >
-                            <span className="font-semibold text-[#161616] dark:text-[#a5efd9]">
-                              {pose.person_id} ({pose.score.toFixed(2)})
-                            </span>
-                            <span>
-                              N[{nose[0].toFixed(2)},{nose[1].toFixed(2)}] · LH[{lHip[0].toFixed(2)},
-                              {lHip[1].toFixed(2)}]
-                            </span>
-                            <span className="text-[#ba3d2c] dark:text-[#ebdb78]">
-                              LW[{lWri[0].toFixed(2)}, {lWri[1].toFixed(2)}]
-                            </span>
-                            <span className="text-[#ba3d2c] dark:text-[#ebdb78]">
-                              RW[{rWri[0].toFixed(2)}, {rWri[1].toFixed(2)}]
-                            </span>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
               </div>
             )}
           </div>
@@ -820,14 +712,33 @@ export function VideoUploadModal({
                 <div className="text-[10.5px] font-medium text-[#65635e] dark:text-[#8e8c87]">
                   Peak NLL · {lang === 'en' ? 'AI Score' : 'AI магадлал'}
                 </div>
-                <div className="mt-0.5 flex items-baseline gap-1.5">
-                  <span className="font-mono-tabular text-lg font-semibold text-[#ba3d2c] dark:text-[#ed5145]">
-                    {result.peak.nll.toFixed(4)}
-                  </span>
-                  <span className="font-mono-tabular text-[11px] font-semibold rounded-full bg-[#fef3f2] dark:bg-[#231211] border border-[#f5c2c0] dark:border-[#5e2926] px-2 py-0.5 text-[#ba3d2c] dark:text-[#ed5145]">
-                    {Math.round(result.ai_probability * 100)}%
-                  </span>
-                </div>
+                {(() => {
+                  const overallRisk = aiProbToRiskLevel(result.ai_probability, result.peak.nll);
+                  const nllTone =
+                    overallRisk === 'Өндөр'
+                      ? 'text-[#ba3d2c] dark:text-[#ed5145]'
+                      : overallRisk === 'Дунд'
+                        ? 'text-[#9a6700] dark:text-[#ebdb78]'
+                        : 'text-[#237a4b] dark:text-[#5fb477]';
+                  const badgeTone =
+                    overallRisk === 'Өндөр'
+                      ? 'bg-[#fef3f2] dark:bg-[#231211] border-[#f5c2c0] dark:border-[#5e2926] text-[#ba3d2c] dark:text-[#ed5145]'
+                      : overallRisk === 'Дунд'
+                        ? 'bg-[#fef9e7] dark:bg-[#24200f] border-[#ecd58d] dark:border-[#594b1e] text-[#9a6700] dark:text-[#ebdb78]'
+                        : 'bg-[#e9f5ee] dark:bg-[#12241a] border-[#b7e1c8] dark:border-[#245238] text-[#237a4b] dark:text-[#5fb477]';
+                  return (
+                    <div className="mt-0.5 flex items-baseline gap-1.5">
+                      <span className={`font-mono-tabular text-lg font-semibold ${nllTone}`}>
+                        {result.peak.nll.toFixed(4)}
+                      </span>
+                      <span
+                        className={`font-mono-tabular text-[11px] font-semibold rounded-full border px-2 py-0.5 ${badgeTone}`}
+                      >
+                        {Math.round(result.ai_probability * 100)}%
+                      </span>
+                    </div>
+                  );
+                })()}
               </div>
 
               <div>
@@ -848,134 +759,6 @@ export function VideoUploadModal({
                 </div>
               </div>
             </div>
-
-            {/* Chart Card */}
-            {chartGeom && (
-              <div className="rounded-[16px] border border-[#e7e4de] dark:border-[#262523] bg-[#f7f5f0] dark:bg-[#161616] p-3.5 space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-xs font-semibold">
-                    {lang === 'en' ? 'Motion & Anomaly Timeline' : 'Хөдөлгөөний шинжилгээ'}
-                  </h3>
-                  <div className="inline-flex rounded-full border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] p-0.5 text-[10.5px] font-semibold">
-                    <button
-                      type="button"
-                      onClick={() => setChartMetric('nll')}
-                      className={`rounded-full px-2.5 py-0.5 transition-colors cursor-pointer ${
-                        chartMetric === 'nll'
-                          ? 'bg-[#161616] text-[#efece6] dark:bg-[#efece6] dark:text-[#161616]'
-                          : 'text-[#65635e] dark:text-[#8e8c87]'
-                      }`}
-                    >
-                      NLL
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setChartMetric('ai')}
-                      className={`rounded-full px-2.5 py-0.5 transition-colors cursor-pointer ${
-                        chartMetric === 'ai'
-                          ? 'bg-[#161616] text-[#efece6] dark:bg-[#efece6] dark:text-[#161616]'
-                          : 'text-[#65635e] dark:text-[#8e8c87]'
-                      }`}
-                    >
-                      AI %
-                    </button>
-                  </div>
-                </div>
-
-                <svg viewBox={`0 0 ${chartGeom.w} ${chartGeom.h}`} className="w-full h-[170px]">
-                  <rect
-                    x={chartGeom.bandX1}
-                    y={chartGeom.padT}
-                    width={Math.max(4, chartGeom.bandX2 - chartGeom.bandX1)}
-                    height={chartGeom.plotH}
-                    className="fill-[#ed5145]/10 dark:fill-[#ed5145]/15"
-                  />
-
-                  {chartGeom.yTicks.map((tk, i) => (
-                    <g key={i}>
-                      <line
-                        x1={38}
-                        x2={chartGeom.w - 12}
-                        y1={tk.y}
-                        y2={tk.y}
-                        className="stroke-[#e7e4de] dark:stroke-[#262523]"
-                        strokeDasharray="3 3"
-                      />
-                      <text
-                        x={33}
-                        y={tk.y + 3}
-                        textAnchor="end"
-                        className="fill-[#65635e] dark:fill-[#8e8c87] text-[9.5px] font-mono-tabular"
-                      >
-                        {tk.label}
-                      </text>
-                    </g>
-                  ))}
-
-                  {chartGeom.xTicks.map((xt, i) => (
-                    <text
-                      key={i}
-                      x={xt.x}
-                      y={chartGeom.h - 6}
-                      textAnchor="middle"
-                      className="fill-[#65635e] dark:fill-[#8e8c87] text-[9.5px] font-mono-tabular"
-                    >
-                      {xt.label}
-                    </text>
-                  ))}
-
-                  <line
-                    x1={chartGeom.peakX}
-                    x2={chartGeom.peakX}
-                    y1={chartGeom.padT}
-                    y2={chartGeom.padT + chartGeom.plotH}
-                    className="stroke-[#ba3d2c]/55 dark:stroke-[#ed5145]/55"
-                    strokeDasharray="4 3"
-                  />
-
-                  <line
-                    x1={chartGeom.playX}
-                    x2={chartGeom.playX}
-                    y1={chartGeom.padT}
-                    y2={chartGeom.padT + chartGeom.plotH}
-                    className="stroke-[#161616] dark:stroke-[#a5efd9]"
-                    strokeWidth={1.5}
-                  />
-
-                  <path
-                    d={chartGeom.linePath}
-                    fill="none"
-                    stroke="#4f94f8"
-                    strokeWidth={2}
-                    strokeLinejoin="round"
-                    strokeLinecap="round"
-                  />
-
-                  {chartGeom.coords.map((pt, idx) => {
-                    const isPeakPt = Math.abs(pt.sec - activePeakSec) < 0.7;
-                    return (
-                      <g
-                        key={idx}
-                        className="cursor-pointer"
-                        onClick={() => seekTo(pt.sec, false)}
-                      >
-                        <circle
-                          cx={pt.x}
-                          cy={pt.y}
-                          r={isPeakPt ? 4.8 : 3.2}
-                          fill={isPeakPt ? '#ed5145' : '#4f94f8'}
-                          stroke="#ffffff"
-                          strokeWidth={1.2}
-                        />
-                        <title>
-                          {`${pt.sec.toFixed(1)}s · ${pt.person_id} · NLL ${pt.nll.toFixed(3)} · AI ${pt.ai_pct}%`}
-                        </title>
-                      </g>
-                    );
-                  })}
-                </svg>
-              </div>
-            )}
 
             {/* Per-Person Table + Behavioral Explanations */}
             <div className="rounded-[16px] border border-[#e7e4de] dark:border-[#262523] bg-[#f7f5f0] dark:bg-[#161616] p-3.5 space-y-2.5">

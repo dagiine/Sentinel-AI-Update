@@ -16,7 +16,7 @@ export type ShopliftingSignal =
   | 'crouch'
   | 'abrupt_motion';
 
-export interface WindowKinematics {
+interface WindowKinematics {
   motionIntensity: number;
   torsoTurns: number;
   wristSpeed: number;

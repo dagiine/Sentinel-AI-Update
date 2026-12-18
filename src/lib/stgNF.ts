@@ -1,7 +1,6 @@
 import {
   analyzeUploadedVideoInBrowser,
   type BrowserVideoAnalysisResult,
-  type TimelineChartPoint,
   type TrackedPoseFrame,
 } from './poseEstimatorBrowser';
 import {
@@ -17,7 +16,7 @@ import {
 import type { PoseLiftTestClip } from '../data/poseliftTestClips';
 
 export type VideoResult = BrowserVideoAnalysisResult;
-export type { PersonAnalysisSummary, TimelineChartPoint, TrackedPoseFrame };
+export type { PersonAnalysisSummary, TrackedPoseFrame };
 
 export async function analyzeVideo(
   video: Blob,
