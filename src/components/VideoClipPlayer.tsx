@@ -11,6 +11,7 @@ interface VideoClipPlayerProps {
   scrubSec: number;
   playing: boolean;
   compact?: boolean;
+  isLoadingClip?: boolean;
   onTogglePlay?: () => void;
   onReset?: () => void;
   onScrubChange?: (sec: number) => void;
@@ -22,6 +23,7 @@ export const VideoClipPlayer: React.FC<VideoClipPlayerProps> = ({
   scrubSec,
   playing,
   compact = false,
+  isLoadingClip = false,
   onTogglePlay,
   onReset,
   onScrubChange,
@@ -124,6 +126,31 @@ export const VideoClipPlayer: React.FC<VideoClipPlayerProps> = ({
   ]);
 
   const secUnit = lang === 'en' ? 's' : 'с';
+
+  if (isLoadingClip && (!videoClip || (!videoClip.live_frames?.length && !videoClip.video_url))) {
+    return (
+      <div className="rounded-[20px] border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] overflow-hidden">
+        <div className="bg-[#f7f5f0] dark:bg-[#161616] border-b border-[#e7e4de] dark:border-[#262523] px-3.5 py-2.5 text-xs font-semibold flex justify-between text-[#161616] dark:text-[#efece6]">
+          <span>{camLabel}</span>
+          <span className="text-[#65635e] dark:text-[#a5efd9] font-mono-tabular">
+            {lang === 'en' ? 'Loading clip…' : 'Бичлэг ачаалж байна…'}
+          </span>
+        </div>
+        <div
+          className={`bg-[#141412] flex flex-col items-center justify-center gap-2 p-6 text-center ${
+            compact ? 'min-h-[165px]' : 'min-h-[240px]'
+          }`}
+        >
+          <div className="h-5 w-5 rounded-full border-2 border-[#a5efd9]/40 border-t-[#a5efd9] animate-spin" />
+          <div className="text-xs font-medium text-[#efece6]">
+            {lang === 'en'
+              ? 'Loading saved footage from cloud…'
+              : 'Хадгалсан бичлэгийг Firebase-аас ачаалж байна…'}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (!videoClip || videoClip.source_type === 'unavailable') {
     return (

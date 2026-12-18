@@ -2,7 +2,7 @@ import React from 'react';
 import { Upload } from 'lucide-react';
 import { AlertItem, ReviewStatus, VideoClipItem } from '../data/mockData';
 import { trDisclaimer, trReviewStatus, trText, useLang } from '../lib/i18n';
-import { RiskBadge, StatusBadge } from './Badges';
+import { getRiskTextClass, RiskBadge, StatusBadge } from './Badges';
 import { ReviewSection } from './ReviewSection';
 import { VideoClipPlayer } from './VideoClipPlayer';
 
@@ -10,6 +10,7 @@ interface IncidentDetailsViewProps {
   activeAlert: AlertItem | undefined;
   sortedAlerts: AlertItem[];
   videoClips: Record<string, VideoClipItem>;
+  loadingClipIds?: Record<string, boolean>;
   scrubSec: number;
   isPlayingEvidence: boolean;
   onSelectAlert: (alertId: string) => void;
@@ -31,6 +32,7 @@ export const IncidentDetailsView: React.FC<IncidentDetailsViewProps> = ({
   activeAlert,
   sortedAlerts,
   videoClips,
+  loadingClipIds = {},
   scrubSec,
   isPlayingEvidence,
   onSelectAlert,
@@ -140,6 +142,9 @@ export const IncidentDetailsView: React.FC<IncidentDetailsViewProps> = ({
           <VideoClipPlayer
             alert={activeAlert}
             videoClip={videoClips[activeAlert.video_clip_id]}
+            isLoadingClip={Boolean(
+              loadingClipIds[activeAlert.alert_id] || loadingClipIds[activeAlert.video_clip_id]
+            )}
             scrubSec={scrubSec}
             playing={isPlayingEvidence}
             onTogglePlay={onTogglePlay}
@@ -198,7 +203,7 @@ export const IncidentDetailsView: React.FC<IncidentDetailsViewProps> = ({
                 <span className="text-[#65635e] dark:text-[#8e8c87]">
                   {lang === 'en' ? 'Confidence:' : 'AI үнэлгээ:'}
                 </span>{' '}
-                <strong className="font-mono-tabular text-[#ba3d2c] dark:text-[#ed5145]">
+                <strong className={`font-mono-tabular ${getRiskTextClass(activeAlert.risk_level)}`}>
                   {Math.round(activeAlert.ml_score * 100)}%
                 </strong>
               </div>
@@ -300,9 +305,13 @@ export const IncidentDetailsView: React.FC<IncidentDetailsViewProps> = ({
                     ? lang === 'en'
                       ? 'Sample Clip'
                       : 'Demo бичлэг'
-                    : lang === 'en'
-                      ? 'No Clip'
-                      : 'Бичлэггүй';
+                    : hist.has_saved_clip
+                      ? lang === 'en'
+                        ? 'Saved Clip'
+                        : 'Хадгалсан бичлэг'
+                      : lang === 'en'
+                        ? 'No Clip'
+                        : 'Бичлэггүй';
             const camName = trText(
               hist.camera_name || `${hist.camera_id} — ${hist.camera_location}`,
               lang

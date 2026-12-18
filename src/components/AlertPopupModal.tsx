@@ -3,13 +3,14 @@ import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { AlertItem, VideoClipItem } from '../data/mockData';
 import { trDisclaimer, trText, useLang } from '../lib/i18n';
-import { RiskBadge } from './Badges';
+import { getRiskTextClass, RiskBadge } from './Badges';
 import { VideoClipPlayer } from './VideoClipPlayer';
 
 interface AlertPopupModalProps {
   open: boolean;
   alert: AlertItem | null;
   videoClip?: VideoClipItem;
+  isLoadingClip?: boolean;
   scrubSec: number;
   playing: boolean;
   onTogglePlay: () => void;
@@ -23,6 +24,7 @@ export const AlertPopupModal: React.FC<AlertPopupModalProps> = ({
   open,
   alert,
   videoClip,
+  isLoadingClip = false,
   scrubSec,
   playing,
   onTogglePlay,
@@ -82,7 +84,7 @@ export const AlertPopupModal: React.FC<AlertPopupModalProps> = ({
               <strong className="text-[#161616] dark:text-[#efece6]">
                 {lang === 'en' ? 'Confidence:' : 'AI үнэлгээ:'}
               </strong>{' '}
-              <strong className="font-mono-tabular text-[#ba3d2c] dark:text-[#ed5145]">
+              <strong className={`font-mono-tabular ${getRiskTextClass(alert.risk_level)}`}>
                 {Math.round(alert.ml_score * 100)}%
               </strong>
             </div>
@@ -100,6 +102,7 @@ export const AlertPopupModal: React.FC<AlertPopupModalProps> = ({
         <VideoClipPlayer
           alert={alert}
           videoClip={videoClip}
+          isLoadingClip={isLoadingClip}
           scrubSec={scrubSec}
           playing={playing}
           compact

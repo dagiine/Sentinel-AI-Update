@@ -29,6 +29,7 @@ interface Options {
   liveFrameUrl: string | null;
   onAnomalyDetected: (alert: AlertItem, clip: VideoClipItem) => void;
   onAppendClipFrame?: (clipId: string, frameUrl: string) => void;
+  onFinalizeClipFrames?: (alert: AlertItem, clip: VideoClipItem, frames: string[]) => void;
 }
 
 export function useLiveCameraAnalyzer({
@@ -39,6 +40,7 @@ export function useLiveCameraAnalyzer({
   liveFrameUrl,
   onAnomalyDetected,
   onAppendClipFrame,
+  onFinalizeClipFrames,
 }: Options) {
   const [aiEnabled, setAiEnabled] = useState(true);
   const [threshold, setThreshold] = useState(0.68);
@@ -56,6 +58,8 @@ export function useLiveCameraAnalyzer({
   onAnomalyRef.current = onAnomalyDetected;
   const onAppendClipFrameRef = useRef(onAppendClipFrame);
   onAppendClipFrameRef.current = onAppendClipFrame;
+  const onFinalizeClipFramesRef = useRef(onFinalizeClipFrames);
+  onFinalizeClipFramesRef.current = onFinalizeClipFrames;
   const latestFrameUrlRef = useRef<string | null>(liveFrameUrl);
   latestFrameUrlRef.current = liveFrameUrl;
   const cameraIdRef = useRef(cameraId);
@@ -111,10 +115,12 @@ export function useLiveCameraAnalyzer({
     const personConsecutiveHits = new Map<string, number>();
     const snapshotRing: string[] = [];
     let activeClipId: string | null = null;
+    let activeClipAlert: AlertItem | null = null;
+    let activeClipObj: VideoClipItem | null = null;
+    let activeClipFrames: string[] = [];
     let activeClipAppendLeft = 0;
     let lastProcessedFrameUrl: string | null = null;
     let lastAlertAt = 0;
-    let alertSeq = 300;
     let timerId: ReturnType<typeof setTimeout> | undefined;
 
     setLiveStatus('MoveNet MultiPose + Dec04_1858 ажиллаж байна…');
@@ -288,7 +294,15 @@ export function useLiveCameraAnalyzer({
 
           if (activeClipId && activeClipAppendLeft > 0 && snapUrl) {
             onAppendClipFrameRef.current?.(activeClipId, snapUrl);
+            activeClipFrames.push(snapUrl);
             activeClipAppendLeft -= 1;
+            if (activeClipAppendLeft === 0 && activeClipAlert && activeClipObj) {
+              onFinalizeClipFramesRef.current?.(activeClipAlert, activeClipObj, [
+                ...activeClipFrames,
+              ]);
+              activeClipAlert = null;
+              activeClipObj = null;
+            }
           }
 
           if (bestNll !== null) {
@@ -306,13 +320,12 @@ export function useLiveCameraAnalyzer({
             const hits = personConsecutiveHits.get(bestPersonId) || 0;
             if (bestAi >= thresholdRef.current && hits >= 2 && nowMs - lastAlertAt > 10000) {
               lastAlertAt = nowMs;
-              alertSeq += 1;
               const nowStr = formatNowTimestamp();
               const activeCamId = cameraIdRef.current || 'CAM-MOBILE';
               const activeCamLabel = cameraLabelRef.current || 'Шууд камер';
-              const clipId = `CLIP-LIVE-${alertSeq}`;
-              activeClipId = clipId;
-              activeClipAppendLeft = 20;
+              const uniqueSuffix = nowMs.toString(36).toUpperCase().slice(-6);
+              const clipId = `CLIP-LIVE-${uniqueSuffix}`;
+              const alertId = `INC-L-${uniqueSuffix}`;
               const behavior = buildPersonBehaviorText(
                 bestPersonId,
                 Math.round(bestAi * 100),
@@ -340,7 +353,7 @@ export function useLiveCameraAnalyzer({
               };
 
               const alert: AlertItem = {
-                alert_id: `INC-LIVE-${alertSeq}`,
+                alert_id: alertId,
                 timestamp: nowStr,
                 camera_id: activeCamId,
                 camera_name: `${activeCamId} — ${activeCamLabel}`,
@@ -352,6 +365,7 @@ export function useLiveCameraAnalyzer({
                 risk_level: risk,
                 review_status: 'Шалгах шаардлагатай',
                 is_new: true,
+                has_saved_clip: snapshotRing.length > 0,
                 movement_summary: behavior.mn,
                 movement_features: {
                   orientation_changes_count: bestTurns,
@@ -367,6 +381,12 @@ export function useLiveCameraAnalyzer({
                 reviewed_at: '',
                 review_history: [],
               };
+
+              activeClipId = clipId;
+              activeClipAlert = alert;
+              activeClipObj = clip;
+              activeClipFrames = [...snapshotRing];
+              activeClipAppendLeft = 20;
 
               onAnomalyRef.current(alert, clip);
             }

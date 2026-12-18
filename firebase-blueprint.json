@@ -210,6 +210,32 @@
           "minLength": 0,
           "maxLength": 32
         },
+        "hasClip": {
+          "type": "boolean",
+          "description": "Whether compressed keyframes are saved in the clipFrames subcollection"
+        },
+        "clipWindow": {
+          "type": "string",
+          "description": "Human-readable clip time range label",
+          "minLength": 0,
+          "maxLength": 160
+        },
+        "clipDurationSec": {
+          "type": "number",
+          "description": "Clip duration in seconds"
+        },
+        "clipPreSec": {
+          "type": "number",
+          "description": "Seconds captured before the event peak"
+        },
+        "clipEventOffsetSec": {
+          "type": "number",
+          "description": "Offset in seconds of the flagged moment"
+        },
+        "clipFrameCount": {
+          "type": "number",
+          "description": "Count of stored JPEG keyframes"
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -237,6 +263,36 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "AlertClipFrame": {
+      "title": "AlertClipFrame",
+      "description": "Compressed JPEG keyframe belonging to an alert clip so live phone and uploaded footage remains playable after disconnect or reload.",
+      "type": "object",
+      "properties": {
+        "ownerUid": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "frameIndex": {
+          "type": "number",
+          "description": "Zero-based playback order index (0..23)"
+        },
+        "dataUrl": {
+          "type": "string",
+          "description": "Compressed JPEG data URL (max 80 KB)",
+          "minLength": 32,
+          "maxLength": 80000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp"
+        }
+      },
+      "required": ["ownerUid", "frameIndex", "dataUrl", "createdAt"]
     }
   },
   "firestore": {
@@ -251,6 +307,10 @@
     "/alerts/{alertDocId}": {
       "schema": { "$ref": "#/entities/AlertRecord" },
       "description": "Incident detections and shift manager review statuses owned by the user."
+    },
+    "/alerts/{alertDocId}/clipFrames/{frameDocId}": {
+      "schema": { "$ref": "#/entities/AlertClipFrame" },
+      "description": "Persisted compressed video keyframes for an alert clip."
     }
   }
 }

@@ -93,6 +93,7 @@ export interface AlertItem {
   employee_notes: string;
   reviewed_at: string;
   review_history: ReviewHistoryEntry[];
+  has_saved_clip?: boolean;
 }
 
 function buildComputedExplanation(

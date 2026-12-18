@@ -132,6 +132,12 @@ service cloud.firestore {
           'reviewStatus',
           'employeeNotes',
           'reviewedAt',
+          'hasClip',
+          'clipWindow',
+          'clipDurationSec',
+          'clipPreSec',
+          'clipEventOffsetSec',
+          'clipFrameCount',
           'createdAt',
           'updatedAt'
         ])
@@ -169,8 +175,32 @@ service cloud.firestore {
         && data.employeeNotes.size() <= 500
         && data.reviewedAt is string
         && data.reviewedAt.size() <= 32
+        && (!('hasClip' in data) || data.hasClip is bool)
+        && (!('clipWindow' in data) || (data.clipWindow is string && data.clipWindow.size() <= 160))
+        && (!('clipDurationSec' in data) || (data.clipDurationSec is number && data.clipDurationSec >= 0 && data.clipDurationSec <= 600))
+        && (!('clipPreSec' in data) || (data.clipPreSec is number && data.clipPreSec >= 0 && data.clipPreSec <= 120))
+        && (!('clipEventOffsetSec' in data) || (data.clipEventOffsetSec is number && data.clipEventOffsetSec >= 0 && data.clipEventOffsetSec <= 600))
+        && (!('clipFrameCount' in data) || (data.clipFrameCount is number && data.clipFrameCount >= 0 && data.clipFrameCount <= 24))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
+    }
+
+    function isValidClipFrame(data) {
+      return data.keys().hasAll(['ownerUid', 'frameIndex', 'dataUrl', 'createdAt'])
+        && data.keys().hasOnly(['ownerUid', 'frameIndex', 'dataUrl', 'createdAt'])
+        && data.ownerUid is string
+        && data.ownerUid.size() >= 1
+        && data.ownerUid.size() <= 128
+        && data.ownerUid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.ownerUid == request.auth.uid
+        && data.frameIndex is number
+        && data.frameIndex >= 0
+        && data.frameIndex <= 23
+        && data.dataUrl is string
+        && data.dataUrl.size() >= 32
+        && data.dataUrl.size() <= 80000
+        && data.dataUrl.matches('^data:image/jpeg;base64,[A-Za-z0-9+/=]+$')
+        && data.createdAt is timestamp;
     }
 
     match /users/{userId} {
@@ -243,9 +273,41 @@ service cloud.firestore {
           'reviewStatus',
           'employeeNotes',
           'reviewedAt',
+          'hasClip',
+          'clipWindow',
+          'clipDurationSec',
+          'clipPreSec',
+          'clipEventOffsetSec',
+          'clipFrameCount',
           'updatedAt'
         ]);
       allow delete: if isValidId(alertDocId) && isOwner(existing().ownerUid);
+
+      match /clipFrames/{frameDocId} {
+        allow get: if isValidId(alertDocId)
+          && isValidId(frameDocId)
+          && isOwner(get(/databases/$(database)/documents/alerts/$(alertDocId)).data.ownerUid);
+        allow list: if isSignedIn() && existing().ownerUid == request.auth.uid;
+        allow create: if isValidId(alertDocId)
+          && isValidId(frameDocId)
+          && isSignedIn()
+          && get(/databases/$(database)/documents/alerts/$(alertDocId)).data.ownerUid == request.auth.uid
+          && isValidClipFrame(incoming())
+          && incoming().createdAt == request.time;
+        allow update: if isValidId(alertDocId)
+          && isValidId(frameDocId)
+          && isOwner(existing().ownerUid)
+          && get(/databases/$(database)/documents/alerts/$(alertDocId)).data.ownerUid == request.auth.uid
+          && isValidClipFrame(incoming())
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().frameIndex == existing().frameIndex
+          && incoming().diff(existing()).affectedKeys().hasOnly(['dataUrl', 'createdAt'])
+          && incoming().createdAt == request.time;
+        allow delete: if isValidId(alertDocId)
+          && isValidId(frameDocId)
+          && isOwner(existing().ownerUid)
+          && get(/databases/$(database)/documents/alerts/$(alertDocId)).data.ownerUid == request.auth.uid;
+      }
     }
   }
 }

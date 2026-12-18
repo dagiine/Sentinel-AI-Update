@@ -34,9 +34,11 @@ import {
   auth,
   AuthActionResult,
   deleteCameraInDb,
+  loadAlertClipFramesFromDb,
   logOut,
   registerCameraInDb,
   RegisterCameraInput,
+  saveAlertClipFramesInDb,
   SavedAlertReview,
   signInWithGoogleWithResult,
   subscribeUserAlerts,
@@ -104,6 +106,8 @@ function SentinelDashboardApp() {
   const [userSessionAlerts, setUserSessionAlerts] = useState<AlertItem[]>([]);
   const [savedReviews, setSavedReviews] = useState<SavedAlertReview[]>([]);
   const [videoClips, setVideoClips] = useState<Record<string, VideoClipItem>>({});
+  const [loadingClipIds, setLoadingClipIds] = useState<Record<string, boolean>>({});
+  const fetchedClipIdsRef = useRef<Set<string>>(new Set());
 
   // 4. Хуудас ба сонгосон камер / үйл явдал
   const [currentPage, setCurrentPage] = useState<PageKey>(() => {
@@ -366,13 +370,32 @@ function SentinelDashboardApp() {
     onAnomalyDetected: (newAlert, newClip) => {
       if (user) {
         setUserSessionAlerts((prev) => [newAlert, ...prev]);
+        fetchedClipIdsRef.current.add(newAlert.alert_id);
+        const ownerUid = user.uid;
         void upsertAlertReviewInDb(
-          user.uid,
+          ownerUid,
           newAlert,
           newAlert.review_status,
           newAlert.employee_notes,
           newAlert.timestamp
-        ).catch((err) => console.error('Save live alert error:', err));
+        )
+          .then(() => {
+            if (newClip.live_frames && newClip.live_frames.length > 0) {
+              return saveAlertClipFramesInDb(
+                ownerUid,
+                newAlert.alert_id,
+                {
+                  clipWindow: newClip.clip_window,
+                  durationSec: newClip.duration_seconds,
+                  preSec: newClip.pre_seconds,
+                  eventOffsetSec: newClip.event_offset_sec,
+                },
+                newClip.live_frames
+              );
+            }
+            return 0;
+          })
+          .catch((err) => console.error('Save live alert error:', err));
       } else {
         setBaseAlerts((prev) => [newAlert, ...prev]);
       }
@@ -410,6 +433,21 @@ function SentinelDashboardApp() {
           },
         };
       });
+    },
+    onFinalizeClipFrames: (finalAlert, finalClip, frames) => {
+      if (!user || frames.length === 0) return;
+      const ownerUid = user.uid;
+      void saveAlertClipFramesInDb(
+        ownerUid,
+        finalAlert.alert_id,
+        {
+          clipWindow: finalClip.clip_window,
+          durationSec: finalClip.duration_seconds,
+          preSec: finalClip.pre_seconds,
+          eventOffsetSec: finalClip.event_offset_sec,
+        },
+        frames
+      ).catch((err) => console.error('Finalize live clip frames error:', err));
     },
   });
 
@@ -487,13 +525,14 @@ function SentinelDashboardApp() {
           camera_id: r.cameraId,
           camera_name: r.cameraName,
           camera_location: r.cameraLocation,
-          video_clip_id: '',
+          video_clip_id: r.hasClip ? r.alertId : '',
           ml_score: r.mlScore,
           logistic_regression_score: null,
           random_forest_score: null,
           risk_level: r.riskLevel,
           review_status: r.reviewStatus,
           is_new: r.reviewStatus === 'Шалгах шаардлагатай',
+          has_saved_clip: Boolean(r.hasClip),
           movement_summary: r.movementSummary,
           movement_features: {
             orientation_changes_count: 2,
@@ -531,6 +570,7 @@ function SentinelDashboardApp() {
                 employee_notes: saved.employeeNotes,
                 reviewed_at: saved.reviewedAt || sessionItem.reviewed_at,
                 is_new: saved.reviewStatus === 'Шалгах шаардлагатай',
+                has_saved_clip: Boolean(saved.hasClip || sessionItem.has_saved_clip),
               }
             : sessionItem
         );
@@ -598,6 +638,8 @@ function SentinelDashboardApp() {
         setRegisteredCameras([]);
         setSavedReviews([]);
         setUserSessionAlerts([]);
+        fetchedClipIdsRef.current.clear();
+        setLoadingClipIds({});
         if (wasSignedInRef.current) {
           wasSignedInRef.current = false;
           setCurrentPage('home');
@@ -645,6 +687,61 @@ function SentinelDashboardApp() {
     () => (activePopupAlertId ? alerts.find((a) => a.alert_id === activePopupAlertId) ?? null : null),
     [alerts, activePopupAlertId]
   );
+
+  // Firebase-д хадгалсан бичлэгийн кадруудыг тухайн анхааруулгыг нээхэд нэг удаа ачаалж cache хийх
+  useEffect(() => {
+    if (!uid) return;
+    const candidates = [activeAlert, popupAlert].filter((a): a is AlertItem => Boolean(a));
+    for (const target of candidates) {
+      if (!target.has_saved_clip) continue;
+      const clipKey = target.video_clip_id || target.alert_id;
+      const existingClip = videoClips[clipKey];
+      if (existingClip?.live_frames?.length || existingClip?.video_url) continue;
+      if (fetchedClipIdsRef.current.has(target.alert_id)) continue;
+
+      fetchedClipIdsRef.current.add(target.alert_id);
+      const savedMeta = savedReviews.find((r) => r.alertId === target.alert_id);
+      setLoadingClipIds((prev) => ({ ...prev, [target.alert_id]: true }));
+
+      void loadAlertClipFramesFromDb(uid, target.alert_id)
+        .then((frames) => {
+          if (frames.length === 0) return;
+          const duration = savedMeta?.clipDurationSec || 10.0;
+          const pre = savedMeta?.clipPreSec || 5;
+          const offset = savedMeta?.clipEventOffsetSec || pre;
+          const clipObj: VideoClipItem = {
+            clip_id: clipKey,
+            camera_id: target.camera_id,
+            camera_location: target.camera_location,
+            source_type: 'demo_clip',
+            video_url: '',
+            live_frames: frames,
+            event_frame_index: Math.min(
+              frames.length - 1,
+              Math.max(0, Math.round((offset / Math.max(0.1, duration)) * (frames.length - 1)))
+            ),
+            pre_seconds: pre,
+            post_seconds: Math.max(1, Math.round(duration - pre)),
+            event_offset_sec: offset,
+            duration_seconds: duration,
+            clip_window: savedMeta?.clipWindow || `Хадгалсан бичлэг · ${target.timestamp}`,
+            event_timestamp: target.timestamp,
+          };
+          setVideoClips((prev) => ({ ...prev, [clipKey]: clipObj }));
+        })
+        .catch((err) => {
+          fetchedClipIdsRef.current.delete(target.alert_id);
+          console.error('Load saved clip frames error:', err);
+        })
+        .finally(() => {
+          setLoadingClipIds((prev) => {
+            const next = { ...prev };
+            delete next[target.alert_id];
+            return next;
+          });
+        });
+    }
+  }, [uid, activeAlert, popupAlert, videoClips, savedReviews]);
 
   useEffect(() => {
     if (!isPlayingEvidence || !activeAlert) return;
@@ -1043,16 +1140,93 @@ function SentinelDashboardApp() {
     setCurrentPage('incident_details');
   };
 
+  const extractKeyframesFromVideoUrl = async (
+    videoUrl: string,
+    durationSec: number,
+    count = 12
+  ): Promise<string[]> => {
+    if (!videoUrl || typeof document === 'undefined') return [];
+    const video = document.createElement('video');
+    video.muted = true;
+    video.playsInline = true;
+    video.crossOrigin = 'anonymous';
+    video.src = videoUrl;
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('Video load timeout')), 6000);
+        video.onloadedmetadata = () => {
+          clearTimeout(timer);
+          resolve();
+        };
+        video.onerror = () => {
+          clearTimeout(timer);
+          reject(new Error('Video load error'));
+        };
+      });
+      const dur = Math.max(0.5, video.duration || durationSec || 6);
+      const natW = video.videoWidth || 640;
+      const natH = video.videoHeight || 360;
+      const scale = Math.min(1, 360 / Math.max(1, natW));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(160, Math.round(natW * scale));
+      canvas.height = Math.max(90, Math.round(natH * scale));
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return [];
+
+      const frames: string[] = [];
+      for (let i = 0; i < count; i++) {
+        const t = Math.min(dur - 0.05, Math.max(0, (i / Math.max(1, count - 1)) * (dur - 0.1)));
+        video.currentTime = t;
+        await new Promise<void>((resolve) => {
+          const timer = setTimeout(resolve, 700);
+          video.onseeked = () => {
+            clearTimeout(timer);
+            resolve();
+          };
+        });
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        frames.push(canvas.toDataURL('image/jpeg', 0.52));
+      }
+      return frames;
+    } catch {
+      return [];
+    } finally {
+      video.src = '';
+    }
+  };
+
   const handleVideoAnalysisComplete = (newAlert: AlertItem, newClip: VideoClipItem) => {
+    const alertWithClipFlag: AlertItem = user ? { ...newAlert, has_saved_clip: true } : newAlert;
     if (user) {
-      setUserSessionAlerts((prev) => [newAlert, ...prev]);
+      setUserSessionAlerts((prev) => [alertWithClipFlag, ...prev]);
+      fetchedClipIdsRef.current.add(newAlert.alert_id);
+      const ownerUid = user.uid;
       void upsertAlertReviewInDb(
-        user.uid,
-        newAlert,
-        newAlert.review_status,
-        newAlert.employee_notes,
-        newAlert.timestamp
-      ).catch((err) => console.error('Save uploaded alert error:', err));
+        ownerUid,
+        alertWithClipFlag,
+        alertWithClipFlag.review_status,
+        alertWithClipFlag.employee_notes,
+        alertWithClipFlag.timestamp
+      )
+        .then(async () => {
+          const frames = newClip.video_url
+            ? await extractKeyframesFromVideoUrl(newClip.video_url, newClip.duration_seconds, 12)
+            : [];
+          if (frames.length > 0) {
+            await saveAlertClipFramesInDb(
+              ownerUid,
+              newAlert.alert_id,
+              {
+                clipWindow: newClip.clip_window,
+                durationSec: newClip.duration_seconds,
+                preSec: newClip.pre_seconds,
+                eventOffsetSec: newClip.event_offset_sec,
+              },
+              frames
+            );
+          }
+        })
+        .catch((err) => console.error('Save uploaded alert error:', err));
     } else {
       setBaseAlerts((prev) => [newAlert, ...prev]);
     }
@@ -1404,6 +1578,7 @@ function SentinelDashboardApp() {
             activeAlert={activeAlert}
             sortedAlerts={sortedByDateDesc}
             videoClips={videoClips}
+            loadingClipIds={loadingClipIds}
             scrubSec={scrubSec}
             isPlayingEvidence={isPlayingEvidence}
             onSelectAlert={setSelectedAlertId}
@@ -1675,6 +1850,10 @@ function SentinelDashboardApp() {
         open={isAlertPopupOpen}
         alert={popupAlert}
         videoClip={popupAlert ? videoClips[popupAlert.video_clip_id] : undefined}
+        isLoadingClip={Boolean(
+          popupAlert &&
+            (loadingClipIds[popupAlert.alert_id] || loadingClipIds[popupAlert.video_clip_id])
+        )}
         scrubSec={popupScrubSec}
         playing={popupPlayClip}
         onTogglePlay={() => setPopupPlayClip((p) => !p)}

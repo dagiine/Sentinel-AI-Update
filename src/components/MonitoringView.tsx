@@ -4,7 +4,7 @@ import type { User } from 'firebase/auth';
 import { AlertItem, CameraItem, RiskLevel, VideoClipItem } from '../data/mockData';
 import { trCameraStatus, trDisclaimer, trText, useLang } from '../lib/i18n';
 import type { TrackedPoseFrame } from '../lib/poseEstimatorBrowser';
-import { RiskBadge, StatusBadge } from './Badges';
+import { getRiskSurfaceClass, RiskBadge, StatusBadge } from './Badges';
 import { CameraCard } from './CameraCard';
 
 interface MonitoringViewProps {
@@ -253,57 +253,61 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                     ))}
                   </select>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => onSimulateDetection(selectedCamera.camera_id)}
-                  className="rounded-full bg-[#161616] text-[#efece6] dark:bg-[#efece6] dark:text-[#161616] hover:opacity-90 px-4 py-2.5 text-xs font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap transition-opacity cursor-pointer"
-                >
-                  <Play className="w-3.5 h-3.5" />
-                  {lang === 'en' ? 'Simulate Incident' : 'Сэжигтэй жишээ үүсгэх'}
-                </button>
+                {!user && (
+                  <button
+                    type="button"
+                    onClick={() => onSimulateDetection(selectedCamera.camera_id)}
+                    className="rounded-full bg-[#161616] text-[#efece6] dark:bg-[#efece6] dark:text-[#161616] hover:opacity-90 px-4 py-2.5 text-xs font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap transition-opacity cursor-pointer"
+                  >
+                    <Play className="w-3.5 h-3.5" />
+                    {lang === 'en' ? 'Simulate Incident' : 'Сэжигтэй жишээ үүсгэх'}
+                  </button>
+                )}
               </div>
 
-              {/* Demo Incident Test Examples */}
-              <div className="rounded-[18px] border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] px-4 py-3 flex flex-wrap items-center justify-between gap-2.5">
-                <div className="text-xs">
-                  <span className="font-semibold text-[#161616] dark:text-[#efece6]">
-                    {lang === 'en' ? 'Demo Test Scenarios (Dec04_1858):' : 'Демо туршилтын жишээ (Dec04_1858):'}
-                  </span>{' '}
-                  <span className="text-[#65635e] dark:text-[#8e8c87]">
-                    {lang === 'en'
-                      ? 'Trigger a scored PoseLift incident on the selected camera'
-                      : 'Сонгосон камер дээр бэлэн жишээгээр анхааруулга үүсгэж шалгах'}
-                  </span>
+              {/* Demo Incident Test Examples (guest / demo mode only) */}
+              {!user && (
+                <div className="rounded-[18px] border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] px-4 py-3 flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="text-xs">
+                    <span className="font-semibold text-[#161616] dark:text-[#efece6]">
+                      {lang === 'en' ? 'Demo Test Scenarios (Dec04_1858):' : 'Демо туршилтын жишээ (Dec04_1858):'}
+                    </span>{' '}
+                    <span className="text-[#65635e] dark:text-[#8e8c87]">
+                      {lang === 'en'
+                        ? 'Trigger a scored PoseLift incident on the selected camera'
+                        : 'Сонгосон камер дээр бэлэн жишээгээр анхааруулга үүсгэж шалгах'}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {[
+                      {
+                        clipId: '03_0267',
+                        mn: 'Тавиурын сэжигтэй үйлдэл',
+                        en: 'Shelf Grab · Multi-Person',
+                      },
+                      {
+                        clipId: '04_0213',
+                        mn: 'Бараа нуух хөдөлгөөн',
+                        en: 'Concealment Motion',
+                      },
+                      {
+                        clipId: '01_0245',
+                        mn: 'Огцом эргэж гарах',
+                        en: 'Abrupt Turn & Exit',
+                      },
+                    ].map((ex) => (
+                      <button
+                        key={ex.clipId}
+                        type="button"
+                        onClick={() => onSimulateDetection(selectedCamera.camera_id, ex.clipId)}
+                        className="rounded-full border border-[#d7d3ca] dark:border-[#302f2f] bg-[#f7f5f0] dark:bg-[#161616] hover:border-[#ba3d2c] dark:hover:border-[#ed5145] px-3 py-1.5 text-[11px] font-medium text-[#161616] dark:text-[#efece6] transition-colors cursor-pointer"
+                      >
+                        + {lang === 'en' ? ex.en : ex.mn}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {[
-                    {
-                      clipId: '03_0267',
-                      mn: 'Тавиурын сэжигтэй үйлдэл',
-                      en: 'Shelf Grab · Multi-Person',
-                    },
-                    {
-                      clipId: '04_0213',
-                      mn: 'Бараа нуух хөдөлгөөн',
-                      en: 'Concealment Motion',
-                    },
-                    {
-                      clipId: '01_0245',
-                      mn: 'Огцом эргэж гарах',
-                      en: 'Abrupt Turn & Exit',
-                    },
-                  ].map((ex) => (
-                    <button
-                      key={ex.clipId}
-                      type="button"
-                      onClick={() => onSimulateDetection(selectedCamera.camera_id, ex.clipId)}
-                      className="rounded-full border border-[#d7d3ca] dark:border-[#302f2f] bg-[#f7f5f0] dark:bg-[#161616] hover:border-[#ba3d2c] dark:hover:border-[#ed5145] px-3 py-1.5 text-[11px] font-medium text-[#161616] dark:text-[#efece6] transition-colors cursor-pointer"
-                    >
-                      + {lang === 'en' ? ex.en : ex.mn}
-                    </button>
-                  ))}
-                </div>
-              </div>
+              )}
 
               {(phoneLiveConnected || webcamConnected) && (
                 <div className="rounded-[18px] border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] px-4 py-3 text-xs space-y-2.5">
@@ -498,14 +502,16 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                   {lang === 'en' ? 'No incidents flagged yet.' : 'Одоогоор үүссэн анхааруулга алга байна.'}
                 </div>
                 <div className="flex flex-wrap items-center justify-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => onSimulateDetection(selectedCamera?.camera_id || 'CAM-02', '03_0267')}
-                    className="rounded-full bg-[#161616] text-[#efece6] dark:bg-[#efece6] dark:text-[#161616] px-3.5 py-1.5 text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <Play className="w-3 h-3" />
-                    <span>{lang === 'en' ? 'Try Demo Alert' : 'Демо жишээ үүсгэх'}</span>
-                  </button>
+                  {!user && (
+                    <button
+                      type="button"
+                      onClick={() => onSimulateDetection(selectedCamera?.camera_id || 'CAM-02', '03_0267')}
+                      className="rounded-full bg-[#161616] text-[#efece6] dark:bg-[#efece6] dark:text-[#161616] px-3.5 py-1.5 text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Play className="w-3 h-3" />
+                      <span>{lang === 'en' ? 'Try Demo Alert' : 'Демо жишээ үүсгэх'}</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={onOpenUploadDialog}
@@ -530,7 +536,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                     key={alert.alert_id}
                     className={`rounded-[20px] border p-3.5 space-y-2 transition-colors ${
                       isPending
-                        ? 'border-[#f5c2c0] bg-[#fef3f2] dark:border-[#5e2926] dark:bg-[#231211]'
+                        ? getRiskSurfaceClass(alert.risk_level)
                         : 'border-[#d7d3ca] bg-[#ffffff] dark:border-[#302f2f] dark:bg-[#111110]'
                     }`}
                   >
@@ -623,9 +629,13 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                       ? lang === 'en'
                         ? 'Sample Clip'
                         : 'Demo бичлэг'
-                      : lang === 'en'
-                        ? 'No Clip'
-                        : 'Бичлэггүй';
+                      : hist.has_saved_clip
+                        ? lang === 'en'
+                          ? 'Saved Clip'
+                          : 'Хадгалсан бичлэг'
+                        : lang === 'en'
+                          ? 'No Clip'
+                          : 'Бичлэггүй';
               const camName = trText(
                 hist.camera_name ||
                   cameras.find((c) => c.camera_id === hist.camera_id)?.name ||

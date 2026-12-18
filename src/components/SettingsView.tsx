@@ -140,7 +140,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   onClick={() => {
                     if (theme !== 'light') onToggleTheme();
                   }}
-                  className={`rounded-[14px] border px-3.5 py-2.5 text-left transition-colors cursor-pointer flex items-center gap-2.5 ${
+                  className={`rounded-[14px] border px-3.5 py-2.5 text-center transition-colors cursor-pointer flex items-center justify-center gap-2 ${
                     theme === 'light'
                       ? 'border-[#161616] bg-[#f7f5f0] text-[#161616] dark:border-[#efece6]'
                       : 'border-[#e7e4de] dark:border-[#262523] bg-transparent text-[#65635e] dark:text-[#8e8c87] hover:border-[#8e8c87]'
@@ -156,7 +156,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   onClick={() => {
                     if (theme !== 'dark') onToggleTheme();
                   }}
-                  className={`rounded-[14px] border px-3.5 py-2.5 text-left transition-colors cursor-pointer flex items-center gap-2.5 ${
+                  className={`rounded-[14px] border px-3.5 py-2.5 text-center transition-colors cursor-pointer flex items-center justify-center gap-2 ${
                     theme === 'dark'
                       ? 'border-[#efece6] bg-[#161616] text-[#efece6]'
                       : 'border-[#e7e4de] dark:border-[#262523] bg-transparent text-[#65635e] dark:text-[#8e8c87] hover:border-[#8e8c87]'
@@ -226,40 +226,41 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </span>
             </div>
 
-            <div className="space-y-2" role="radiogroup" aria-label={lang === 'en' ? 'AI Alert Level' : 'AI анхааруулгын түвшин'}>
-              {THRESHOLD_PRESETS.map((preset) => {
-                const isActive = activePresetValue === preset.value;
-                return (
-                  <button
-                    key={preset.pct}
-                    type="button"
-                    role="radio"
-                    aria-checked={isActive}
-                    onClick={() => onChangeLiveAiThreshold(preset.value)}
-                    className={`w-full rounded-[14px] border p-3 text-left transition-colors cursor-pointer space-y-1 ${
-                      isActive
-                        ? 'border-[#161616] bg-[#f7f5f0] dark:border-[#a5efd9] dark:bg-[#a5efd9]/10'
-                        : 'border-[#e7e4de] dark:border-[#262523] bg-transparent hover:border-[#8e8c87]'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-[#161616] dark:text-[#efece6]">
+            <div className="space-y-3">
+              <input
+                type="range"
+                min={0.35}
+                max={0.85}
+                step={0.02}
+                value={liveAiThreshold}
+                onChange={(e) => onChangeLiveAiThreshold(Number(e.target.value))}
+                aria-label={lang === 'en' ? 'AI Alert Level' : 'AI анхааруулгын түвшин'}
+                className="w-full accent-[#161616] dark:accent-[#a5efd9] cursor-pointer"
+              />
+              <div className="space-y-2 text-[11px] leading-relaxed">
+                {THRESHOLD_PRESETS.map((preset) => {
+                  const isActive = activePresetValue === preset.value;
+                  return (
+                    <button
+                      key={preset.pct}
+                      type="button"
+                      onClick={() => onChangeLiveAiThreshold(preset.value)}
+                      className={`w-full text-left rounded-[10px] px-2.5 py-1.5 transition-colors cursor-pointer ${
+                        isActive
+                          ? 'bg-[#f7f5f0] dark:bg-[#161616] text-[#161616] dark:text-[#efece6]'
+                          : 'text-[#65635e] dark:text-[#8e8c87] hover:text-[#161616] dark:hover:text-[#efece6]'
+                      }`}
+                    >
+                      <span className="font-semibold text-[#161616] dark:text-[#efece6]">
                         {lang === 'en' ? preset.titleEn : preset.titleMn}
+                      </span>{' '}
+                      <span className="text-[#5e5c57] dark:text-[#bfbcb7]">
+                        {lang === 'en' ? preset.descEn : preset.descMn}
                       </span>
-                      <span
-                        className={`h-2.5 w-2.5 rounded-full border shrink-0 ${
-                          isActive
-                            ? 'border-[#161616] bg-[#161616] dark:border-[#a5efd9] dark:bg-[#a5efd9]'
-                            : 'border-[#b8b3a8] dark:border-[#4b4945]'
-                        }`}
-                      />
-                    </div>
-                    <p className="text-[11px] leading-relaxed text-[#5e5c57] dark:text-[#bfbcb7]">
-                      {lang === 'en' ? preset.descEn : preset.descMn}
-                    </p>
-                  </button>
-                );
-              })}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             <p className="rounded-[12px] bg-[#f7f5f0] dark:bg-[#161616] border border-[#e7e4de] dark:border-[#262523] px-3 py-2 text-[11px] leading-relaxed text-[#5e5c57] dark:text-[#bfbcb7]">

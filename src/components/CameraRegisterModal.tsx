@@ -25,7 +25,7 @@ export const CameraRegisterModal: React.FC<CameraRegisterModalProps> = ({
   const { lang } = useLang();
   const [cameraId, setCameraId] = useState(suggestedCameraId);
   const [location, setLocation] = useState('');
-  const [sourceType, setSourceType] = useState<'rtsp' | 'webrtc' | 'usb'>('rtsp');
+  const [sourceType, setSourceType] = useState<'rtsp' | 'usb'>('rtsp');
   const [streamUrl, setStreamUrl] = useState('');
   const [resolution, setResolution] = useState('1920x1080');
   const [fps, setFps] = useState(15);
@@ -222,13 +222,10 @@ export const CameraRegisterModal: React.FC<CameraRegisterModalProps> = ({
                 </label>
                 <select
                   value={sourceType}
-                  onChange={(e) => setSourceType(e.target.value as 'rtsp' | 'webrtc' | 'usb')}
+                  onChange={(e) => setSourceType(e.target.value as 'rtsp' | 'usb')}
                   className="w-full px-3 py-2 text-xs border border-[#d7d3ca] dark:border-[#302f2f] rounded-[12px] bg-[#f7f5f0] dark:bg-[#161616] text-[#161616] dark:text-[#efece6]"
                 >
                   <option value="rtsp">{lang === 'en' ? 'IP / RTSP Camera' : 'IP / RTSP Камер'}</option>
-                  <option value="webrtc">
-                    {lang === 'en' ? 'Paired Phone (WebRTC)' : 'Утасны WebRTC Камер'}
-                  </option>
                   <option value="usb">
                     {lang === 'en' ? 'USB / Computer Camera' : 'USB / Компьютерийн камер'}
                   </option>

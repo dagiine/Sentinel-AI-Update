@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Search, Upload } from 'lucide-react';
 import { AlertItem, CameraItem, ReviewStatus } from '../data/mockData';
 import { trReviewStatus, trRisk, trText, useLang } from '../lib/i18n';
-import { RiskBadge } from './Badges';
+import { getRiskSurfaceClass, RiskBadge } from './Badges';
 
 interface AlertManagementViewProps {
   alerts: AlertItem[];
@@ -221,7 +221,7 @@ export const AlertManagementView: React.FC<AlertManagementViewProps> = ({
                       key={a.alert_id}
                       className={`transition-colors ${
                         isPending
-                          ? 'bg-[#fef3f2] hover:bg-[#fde8e6] dark:bg-[#231211] dark:hover:bg-[#2e1615]'
+                          ? getRiskSurfaceClass(a.risk_level, true)
                           : 'hover:bg-[#f7f5f0] dark:hover:bg-[#161616]'
                       }`}
                     >

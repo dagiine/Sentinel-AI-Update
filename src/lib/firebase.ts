@@ -16,6 +16,7 @@ import {
   doc,
   getDoc,
   getDocFromServer,
+  getDocs,
   getFirestore,
   limit,
   onSnapshot,
@@ -24,6 +25,7 @@ import {
   setDoc,
   updateDoc,
   where,
+  writeBatch,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 import { AlertItem, CameraItem, ReviewStatus, RiskLevel } from '../data/mockData';
@@ -469,6 +471,18 @@ export interface SavedAlertReview {
   reviewStatus: ReviewStatus;
   employeeNotes: string;
   reviewedAt: string;
+  hasClip?: boolean;
+  clipWindow?: string;
+  clipDurationSec?: number;
+  clipPreSec?: number;
+  clipEventOffsetSec?: number;
+  clipFrameCount?: number;
+}
+
+function alertDocIdFor(uid: string, rawAlertId: string): { safeAlertId: string; docId: string } {
+  const safeAlertId = sanitizeId(rawAlertId, 'INC-2026', 32);
+  const docId = `${uid.slice(0, 12)}_${safeAlertId}`.replace(/[^a-zA-Z0-9_-]/g, '_');
+  return { safeAlertId, docId };
 }
 
 export function subscribeUserAlerts(
@@ -506,6 +520,14 @@ export function subscribeUserAlerts(
           reviewStatus,
           employeeNotes: String(data.employeeNotes || ''),
           reviewedAt: String(data.reviewedAt || ''),
+          hasClip: data.hasClip === true,
+          clipWindow: typeof data.clipWindow === 'string' ? data.clipWindow : undefined,
+          clipDurationSec:
+            typeof data.clipDurationSec === 'number' ? data.clipDurationSec : undefined,
+          clipPreSec: typeof data.clipPreSec === 'number' ? data.clipPreSec : undefined,
+          clipEventOffsetSec:
+            typeof data.clipEventOffsetSec === 'number' ? data.clipEventOffsetSec : undefined,
+          clipFrameCount: typeof data.clipFrameCount === 'number' ? data.clipFrameCount : undefined,
         };
       });
       onData(rows);
@@ -529,8 +551,7 @@ export async function upsertAlertReviewInDb(
   notes: string,
   reviewedAt: string
 ): Promise<void> {
-  const safeAlertId = sanitizeId(alert.alert_id, 'INC-2026', 32);
-  const docId = `${uid.slice(0, 12)}_${safeAlertId}`.replace(/[^a-zA-Z0-9_-]/g, '_');
+  const { safeAlertId, docId } = alertDocIdFor(uid, alert.alert_id);
   const path = `alerts/${docId}`;
   const ref = doc(db, 'alerts', docId);
 
@@ -566,5 +587,141 @@ export async function upsertAlertReviewInDb(
     }
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export function sampleEvenFrames(frames: string[], maxCount = 12): string[] {
+  const valid = frames.filter((f) => typeof f === 'string' && f.startsWith('data:image/'));
+  if (valid.length <= maxCount) return valid;
+  const result: string[] = [];
+  for (let i = 0; i < maxCount; i++) {
+    const idx = Math.round((i * (valid.length - 1)) / Math.max(1, maxCount - 1));
+    result.push(valid[idx]);
+  }
+  return result;
+}
+
+async function compressFrameDataUrl(srcDataUrl: string, maxWidth = 360): Promise<string | null> {
+  if (typeof document === 'undefined') return null;
+  if (
+    srcDataUrl.startsWith('data:image/jpeg;base64,') &&
+    srcDataUrl.length <= 28000
+  ) {
+    return srcDataUrl;
+  }
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const im = new Image();
+      im.onload = () => resolve(im);
+      im.onerror = () => reject(new Error('Image decode failed'));
+      im.src = srcDataUrl;
+    });
+    const natW = img.naturalWidth || 320;
+    const natH = img.naturalHeight || 180;
+    const attempts = [
+      { width: Math.min(maxWidth, natW), q: 0.52 },
+      { width: Math.min(300, natW), q: 0.42 },
+      { width: Math.min(240, natW), q: 0.34 },
+    ];
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+
+    for (const att of attempts) {
+      const scale = Math.min(1, att.width / Math.max(1, natW));
+      canvas.width = Math.max(120, Math.round(natW * scale));
+      canvas.height = Math.max(68, Math.round(natH * scale));
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      const out = canvas.toDataURL('image/jpeg', att.q);
+      if (
+        out.length >= 32 &&
+        out.length <= 75000 &&
+        /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(out)
+      ) {
+        return out;
+      }
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveAlertClipFramesInDb(
+  uid: string,
+  alertId: string,
+  meta: {
+    clipWindow: string;
+    durationSec: number;
+    preSec: number;
+    eventOffsetSec: number;
+  },
+  rawFrames: string[]
+): Promise<number> {
+  const { docId } = alertDocIdFor(uid, alertId);
+  const path = `alerts/${docId}/clipFrames`;
+  const sampled = sampleEvenFrames(rawFrames, 12);
+  if (sampled.length === 0) return 0;
+
+  const compressed: string[] = [];
+  for (const frame of sampled) {
+    const out = await compressFrameDataUrl(frame, 360);
+    if (out) compressed.push(out);
+  }
+  if (compressed.length === 0) return 0;
+
+  try {
+    const batch = writeBatch(db);
+    compressed.forEach((dataUrl, idx) => {
+      const frameDocId = `f${String(idx).padStart(2, '0')}`;
+      batch.set(doc(db, 'alerts', docId, 'clipFrames', frameDocId), {
+        ownerUid: uid,
+        frameIndex: idx,
+        dataUrl,
+        createdAt: serverTimestamp(),
+      });
+    });
+    batch.update(doc(db, 'alerts', docId), {
+      hasClip: true,
+      clipWindow: meta.clipWindow.slice(0, 160),
+      clipDurationSec: Math.max(0, Math.min(600, Number(meta.durationSec) || 10)),
+      clipPreSec: Math.max(0, Math.min(120, Number(meta.preSec) || 5)),
+      clipEventOffsetSec: Math.max(0, Math.min(600, Number(meta.eventOffsetSec) || 5)),
+      clipFrameCount: compressed.length,
+      updatedAt: serverTimestamp(),
+    });
+    await batch.commit();
+    return compressed.length;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function loadAlertClipFramesFromDb(
+  uid: string,
+  alertId: string
+): Promise<string[]> {
+  const { docId } = alertDocIdFor(uid, alertId);
+  const path = `alerts/${docId}/clipFrames`;
+  try {
+    const q = query(
+      collection(db, 'alerts', docId, 'clipFrames'),
+      where('ownerUid', '==', uid),
+      limit(24)
+    );
+    const snap = await getDocs(q);
+    const rows = snap.docs
+      .map((d) => {
+        const data = d.data();
+        return {
+          index: Number(data.frameIndex ?? 0),
+          dataUrl: typeof data.dataUrl === 'string' ? data.dataUrl : '',
+        };
+      })
+      .filter((r) => r.dataUrl.startsWith('data:image/jpeg;base64,'))
+      .sort((a, b) => a.index - b.index);
+    return rows.map((r) => r.dataUrl);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
   }
 }
