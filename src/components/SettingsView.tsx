@@ -13,7 +13,7 @@ import {
   VideoOff,
 } from 'lucide-react';
 import { CameraItem, INITIAL_CAMERAS } from '../data/mockData';
-import { trCameraStatus, trText, useLang } from '../lib/i18n';
+import { trText, useLang } from '../lib/i18n';
 
 interface SettingsViewProps {
   theme: 'dark' | 'light';
@@ -39,6 +39,36 @@ interface SettingsViewProps {
   ) => void;
 }
 
+const THRESHOLD_PRESETS = [
+  {
+    value: 0.35,
+    pct: 35,
+    titleMn: '35% — Өргөн хүрээтэй',
+    titleEn: '35% — Broad',
+    descMn:
+      'Сэжигтэй байж болзошгүй үйлдлийг илүү олон илрүүлнэ. Анхааруулга харьцангуй их ирж болно.',
+    descEn: 'Detects more potentially suspicious actions. Alerts may trigger more frequently.',
+  },
+  {
+    value: 0.65,
+    pct: 65,
+    titleMn: '65% — Тэнцвэртэй',
+    titleEn: '65% — Balanced',
+    descMn:
+      'Сэжигтэй үйлдлийг илрүүлэх болон шаардлагагүй анхааруулгыг багасгахыг хослуулна.',
+    descEn: 'Balances catching suspicious activity while keeping false alerts low.',
+  },
+  {
+    value: 0.85,
+    pct: 85,
+    titleMn: '85% — Өндөр шалгууртай',
+    titleEn: '85% — Strict',
+    descMn:
+      'Зөвхөн сэжигтэй байх магадлал өндөртэй үйлдэлд анхааруулга өгнө. Зарим сэжигтэй үйлдлийг илрүүлэхгүй өнгөрч болзошгүй.',
+    descEn: 'Only alerts on high-confidence suspicious actions. Some subtle cues may be missed.',
+  },
+] as const;
+
 export const SettingsView: React.FC<SettingsViewProps> = ({
   theme,
   isSignedIn = false,
@@ -60,18 +90,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const { lang, setLang } = useLang();
 
   const thresholdPct = Math.round(liveAiThreshold * 100);
-  const sensitivityLabel =
-    thresholdPct <= 46
-      ? lang === 'en'
-        ? 'High sensitivity (catches subtle cues)'
-        : 'Өндөр мэдрэмж (жижиг хөдөлгөөнийг ч илрүүлнэ)'
-      : thresholdPct >= 68
-        ? lang === 'en'
-          ? 'Strict (only strong theft gestures)'
-          : 'Нягт шүүлт (зөвхөн тод сэжигтэй үйлдлийг анхааруулна)'
-        : lang === 'en'
-          ? 'Balanced (recommended for retail)'
-          : 'Тэнцвэртэй (дэлгүүрийн хяналтад тохиромжтой)';
+  const activePresetValue = THRESHOLD_PRESETS.reduce((best, cur) =>
+    Math.abs(cur.value - liveAiThreshold) < Math.abs(best.value - liveAiThreshold) ? cur : best
+  ).value;
 
   return (
     <div className="mx-auto max-w-[1280px] px-5 sm:px-8 lg:px-12 py-8 space-y-5">
@@ -86,32 +107,32 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
         <span className="text-xs text-[#65635e] dark:text-[#8e8c87]">
           {lang === 'en'
-            ? 'Appearance, language, AI detection sensitivity, and store cameras'
-            : 'Харагдах байдал, хэл, AI мэдрэгчийн тохиргоо болон камеруудын удирдлага'}
+            ? 'Display, language, AI alert threshold, and store cameras'
+            : 'Дэлгэц, хэл, AI анхааруулгын түвшин болон камерын тохиргоо'}
         </span>
       </header>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         <div className="lg:col-span-5 space-y-5">
-          {/* Харагдах байдал ба Хэл */}
+          {/* Дэлгэц ба хэлний тохиргоо */}
           <section
-            aria-label={lang === 'en' ? 'Appearance & Language' : 'Харагдах байдал ба Хэл'}
+            aria-label={lang === 'en' ? 'Display & Language' : 'Дэлгэц ба хэлний тохиргоо'}
             className="rounded-[20px] border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] p-5 space-y-4"
           >
             <div className="pb-2 border-b border-[#e7e4de] dark:border-[#262523]">
               <h2 className="text-sm font-semibold text-[#161616] dark:text-[#efece6]">
-                {lang === 'en' ? 'Appearance & Language' : 'Харагдах байдал ба Хэл'}
+                {lang === 'en' ? 'Display & Language' : 'Дэлгэц ба хэлний тохиргоо'}
               </h2>
               <p className="text-xs text-[#65635e] dark:text-[#8e8c87] mt-0.5">
                 {lang === 'en'
-                  ? 'Personalize interface theme and display language'
-                  : 'Дэлгэцийн өнгө болон системийн хэлийг сонгоно уу'}
+                  ? 'Change display theme and system language.'
+                  : 'Дэлгэцийн тохиргоо болон системийн хэлийг өөрчлөх.'}
               </p>
             </div>
 
             <div className="space-y-2">
               <div className="text-[11px] font-medium text-[#65635e] dark:text-[#8e8c87]">
-                {lang === 'en' ? 'Color Theme' : 'Дэлгэцийн горим'}
+                {lang === 'en' ? 'Display Mode' : 'Дэлгэцийн горим'}
               </div>
               <div className="grid grid-cols-2 gap-2.5">
                 <button
@@ -119,42 +140,32 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   onClick={() => {
                     if (theme !== 'light') onToggleTheme();
                   }}
-                  className={`rounded-[14px] border p-3 text-left transition-colors cursor-pointer flex items-center gap-2.5 ${
+                  className={`rounded-[14px] border px-3.5 py-2.5 text-left transition-colors cursor-pointer flex items-center gap-2.5 ${
                     theme === 'light'
                       ? 'border-[#161616] bg-[#f7f5f0] text-[#161616] dark:border-[#efece6]'
                       : 'border-[#e7e4de] dark:border-[#262523] bg-transparent text-[#65635e] dark:text-[#8e8c87] hover:border-[#8e8c87]'
                   }`}
                 >
                   <Sun className="w-4 h-4 shrink-0" />
-                  <div>
-                    <div className="text-xs font-semibold">
-                      {lang === 'en' ? 'Light' : 'Цайвар'}
-                    </div>
-                    <div className="text-[10px] opacity-75">
-                      {lang === 'en' ? 'Daytime contrast' : 'Өдрийн харагдац'}
-                    </div>
-                  </div>
+                  <span className="text-xs font-semibold">
+                    {lang === 'en' ? 'Light' : 'Цайвар'}
+                  </span>
                 </button>
                 <button
                   type="button"
                   onClick={() => {
                     if (theme !== 'dark') onToggleTheme();
                   }}
-                  className={`rounded-[14px] border p-3 text-left transition-colors cursor-pointer flex items-center gap-2.5 ${
+                  className={`rounded-[14px] border px-3.5 py-2.5 text-left transition-colors cursor-pointer flex items-center gap-2.5 ${
                     theme === 'dark'
                       ? 'border-[#efece6] bg-[#161616] text-[#efece6]'
                       : 'border-[#e7e4de] dark:border-[#262523] bg-transparent text-[#65635e] dark:text-[#8e8c87] hover:border-[#8e8c87]'
                   }`}
                 >
                   <Moon className="w-4 h-4 shrink-0 text-[#ebdb78]" />
-                  <div>
-                    <div className="text-xs font-semibold">
-                      {lang === 'en' ? 'Dark' : 'Харанхуй'}
-                    </div>
-                    <div className="text-[10px] opacity-75">
-                      {lang === 'en' ? 'Control room' : 'Хяналтын өрөө'}
-                    </div>
-                  </div>
+                  <span className="text-xs font-semibold">
+                    {lang === 'en' ? 'Dark' : 'Харанхуй'}
+                  </span>
                 </button>
               </div>
             </div>
@@ -162,7 +173,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <div className="space-y-2">
               <div className="text-[11px] font-medium text-[#65635e] dark:text-[#8e8c87] flex items-center gap-1.5">
                 <Globe className="w-3.5 h-3.5" />
-                <span>{lang === 'en' ? 'Language' : 'Системийн хэл'}</span>
+                <span>{lang === 'en' ? 'Language' : 'Хэл'}</span>
               </div>
               <div className="grid grid-cols-2 gap-2.5">
                 <button
@@ -191,9 +202,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
           </section>
 
-          {/* AI шинжилгээний мэдрэмж */}
+          {/* AI анхааруулгын түвшин */}
           <section
-            aria-label={lang === 'en' ? 'AI Detection Sensitivity' : 'AI илрүүлэлтийн мэдрэмж'}
+            aria-label={lang === 'en' ? 'AI Alert Level' : 'AI анхааруулгын түвшин'}
             className="rounded-[20px] border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] p-5 space-y-4"
           >
             <div className="flex items-start justify-between gap-3 pb-2 border-b border-[#e7e4de] dark:border-[#262523]">
@@ -201,50 +212,85 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <h2 className="text-sm font-semibold text-[#161616] dark:text-[#efece6] flex items-center gap-1.5">
                   <Sliders className="w-4 h-4" />
                   <span>
-                    {lang === 'en' ? 'AI Alert Sensitivity' : 'AI анхааруулгын мэдрэмж'}
+                    {lang === 'en' ? 'AI Alert Level' : 'AI анхааруулгын түвшин'}
                   </span>
                 </h2>
-                <p className="text-xs text-[#65635e] dark:text-[#8e8c87] mt-0.5">
+                <p className="text-xs text-[#65635e] dark:text-[#8e8c87] mt-0.5 leading-relaxed">
                   {lang === 'en'
-                    ? 'Adjust how easily live cameras flag suspicious actions'
-                    : 'Шууд камераас сэжигтэй үйлдэл илрүүлэх босгыг тохируулах'}
+                    ? 'Set the sensitivity level for alerting on suspicious actions detected by cameras.'
+                    : 'Камераар илрүүлсэн сэжигтэй үйлдэлд анхааруулга өгөх мэдрэмжийн түвшинг тохируулна уу.'}
                 </p>
               </div>
-              <span className="font-mono-tabular text-xs font-semibold text-[#161616] dark:text-[#a5efd9]">
+              <span className="font-mono-tabular text-xs font-semibold text-[#161616] dark:text-[#a5efd9] shrink-0">
                 {thresholdPct}%
               </span>
             </div>
 
-            <div className="space-y-2">
-              <input
-                type="range"
-                min={0.35}
-                max={0.85}
-                step={0.02}
-                value={liveAiThreshold}
-                onChange={(e) => onChangeLiveAiThreshold(Number(e.target.value))}
-                aria-label={lang === 'en' ? 'Alert sensitivity threshold' : 'Анхааруулгын босго'}
-                className="w-full accent-[#161616] dark:accent-[#a5efd9] cursor-pointer"
-              />
-              <div className="flex justify-between text-[10px] text-[#65635e] dark:text-[#8e8c87]">
-                <span>{lang === 'en' ? 'More sensitive (35%)' : 'Илүү мэдрэг (35%)'}</span>
-                <span>{lang === 'en' ? 'Stricter (85%)' : 'Нягт шүүлт (85%)'}</span>
-              </div>
-              <p className="rounded-[12px] bg-[#f7f5f0] dark:bg-[#161616] border border-[#e7e4de] dark:border-[#262523] px-3 py-2 text-[11px] text-[#5e5c57] dark:text-[#bfbcb7]">
-                {sensitivityLabel}
-              </p>
+            <div className="space-y-2" role="radiogroup" aria-label={lang === 'en' ? 'AI Alert Level' : 'AI анхааруулгын түвшин'}>
+              {THRESHOLD_PRESETS.map((preset) => {
+                const isActive = activePresetValue === preset.value;
+                return (
+                  <button
+                    key={preset.pct}
+                    type="button"
+                    role="radio"
+                    aria-checked={isActive}
+                    onClick={() => onChangeLiveAiThreshold(preset.value)}
+                    className={`w-full rounded-[14px] border p-3 text-left transition-colors cursor-pointer space-y-1 ${
+                      isActive
+                        ? 'border-[#161616] bg-[#f7f5f0] dark:border-[#a5efd9] dark:bg-[#a5efd9]/10'
+                        : 'border-[#e7e4de] dark:border-[#262523] bg-transparent hover:border-[#8e8c87]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-[#161616] dark:text-[#efece6]">
+                        {lang === 'en' ? preset.titleEn : preset.titleMn}
+                      </span>
+                      <span
+                        className={`h-2.5 w-2.5 rounded-full border shrink-0 ${
+                          isActive
+                            ? 'border-[#161616] bg-[#161616] dark:border-[#a5efd9] dark:bg-[#a5efd9]'
+                            : 'border-[#b8b3a8] dark:border-[#4b4945]'
+                        }`}
+                      />
+                    </div>
+                    <p className="text-[11px] leading-relaxed text-[#5e5c57] dark:text-[#bfbcb7]">
+                      {lang === 'en' ? preset.descEn : preset.descMn}
+                    </p>
+                  </button>
+                );
+              })}
             </div>
 
-            <div className="flex items-start gap-2 text-[11px] text-[#65635e] dark:text-[#8e8c87] pt-1">
+            <p className="rounded-[12px] bg-[#f7f5f0] dark:bg-[#161616] border border-[#e7e4de] dark:border-[#262523] px-3 py-2 text-[11px] leading-relaxed text-[#5e5c57] dark:text-[#bfbcb7]">
+              {lang === 'en' ? (
+                <>
+                  <strong className="font-semibold text-[#161616] dark:text-[#efece6]">
+                    Balanced
+                  </strong>{' '}
+                  is recommended for everyday store monitoring.
+                </>
+              ) : (
+                <>
+                  <strong className="font-semibold text-[#161616] dark:text-[#efece6]">
+                    Тэнцвэртэй тохиргоо
+                  </strong>{' '}
+                  нь дэлгүүрийн өдөр тутмын хяналтад тохиромжтой.
+                </>
+              )}
+            </p>
+
+            <div className="flex items-start gap-2 text-[11px] leading-relaxed text-[#65635e] dark:text-[#8e8c87] pt-0.5">
               <Cpu className="w-3.5 h-3.5 shrink-0 mt-0.5 text-[#237a4b] dark:text-[#5fb477]" />
               <span>
                 {lang === 'en'
-                  ? 'Pose tracking & STG-NF (Dec04_1858) run directly in your browser—no external API setup required.'
-                  : 'MoveNet + STG-NF (Dec04_1858) шинжилгээ хөтөч дээр шууд ажилладаг тул нэмэлт сервер/API тохируулах шаардлагагүй.'}
+                  ? 'Note: MoveNet + STG-NF (Dec04_1858) analysis runs directly in your browser—no extra server or API setup required.'
+                  : 'Тайлбар: MoveNet + STG-NF (Dec04_1858) загварын шинжилгээ хөтөч дээр шууд ажилладаг тул нэмэлт сервер болон API тохируулах шаардлагагүй.'}
               </span>
             </div>
           </section>
 
+          {/* Демо өгөгдөл */}
           {!isSignedIn && (
             <section
               aria-label={lang === 'en' ? 'Demo Data' : 'Демо өгөгдөл'}
@@ -253,12 +299,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <div className="flex items-center justify-between gap-3">
                 <div>
                   <h2 className="text-sm font-semibold text-[#161616] dark:text-[#efece6]">
-                    {lang === 'en' ? 'Demo Workspace' : 'Демо өгөгдөл'}
+                    {lang === 'en' ? 'Demo Data' : 'Демо өгөгдөл'}
                   </h2>
                   <p className="text-xs text-[#65635e] dark:text-[#8e8c87] mt-0.5">
                     {lang === 'en'
-                      ? 'Restore default sample cameras and alerts'
-                      : 'Туршилтын камер ба анхааруулгыг анхны төлөвт оруулах'}
+                      ? 'Reset sample cameras and alert records to their initial state.'
+                      : 'Туршилтын камер болон анхааруулгын мэдээллийг анхны төлөвт нь буцаах.'}
                   </p>
                 </div>
                 <button
@@ -267,7 +313,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   className="rounded-full border border-[#d7d3ca] dark:border-[#302f2f] bg-[#f7f5f0] dark:bg-[#161616] hover:border-[#8e8c87] px-3.5 py-2 text-xs font-semibold text-[#161616] dark:text-[#efece6] inline-flex items-center gap-1.5 transition-colors shrink-0 cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
-                  <span>{lang === 'en' ? 'Reset Demo' : 'Сэргээх'}</span>
+                  <span>{lang === 'en' ? 'Reset' : 'Сэргээх'}</span>
                 </button>
               </div>
               {settingsFeedback && (
@@ -285,20 +331,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           )}
         </div>
 
-        {/* Камеруудын удирдлага */}
+        {/* Камерын тохиргоо */}
         <section
-          aria-label={lang === 'en' ? 'Connected Cameras' : 'Бүртгэлтэй камерууд'}
+          aria-label={lang === 'en' ? 'Camera Settings' : 'Камерын тохиргоо'}
           className="lg:col-span-7 rounded-[20px] border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] p-5 space-y-4"
         >
           <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#e7e4de] dark:border-[#262523]">
             <div>
               <h2 className="text-sm font-semibold text-[#161616] dark:text-[#efece6]">
-                {lang === 'en' ? 'Store Cameras' : 'Бүртгэлтэй камерууд'}
+                {lang === 'en' ? 'Camera Settings' : 'Камерын тохиргоо'}
               </h2>
               <p className="text-xs text-[#65635e] dark:text-[#8e8c87] mt-0.5">
                 {lang === 'en'
-                  ? 'Add RTSP, phone, or computer cameras and manage zone names'
-                  : 'Камер бүртгэх, байршил засах болон онлайн/офлайн төлөвийг удирдах'}
+                  ? 'Register new surveillance cameras, update locations, and manage connection status.'
+                  : 'Хяналтын камер шинээр бүртгэх, байршлыг өөрчлөх болон холболтын төлөвийг удирдах.'}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -415,7 +461,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
                       <div className="sm:col-span-8">
                         <label className="block text-[10px] text-[#65635e] dark:text-[#8e8c87] mb-1">
-                          {lang === 'en' ? 'Zone / Location' : 'Байршил / Бүс'}
+                          {lang === 'en' ? 'Location / Monitoring Zone' : 'Байршил / Хяналтын бүс'}
                         </label>
                         <input
                           type="text"
@@ -426,7 +472,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       </div>
                       <div className="sm:col-span-4">
                         <label className="block text-[10px] text-[#65635e] dark:text-[#8e8c87] mb-1">
-                          {lang === 'en' ? 'Status' : 'Төлөв'}
+                          {lang === 'en' ? 'Connection Status' : 'Холболтын төлөв'}
                         </label>
                         <select
                           value={cam.status}
@@ -435,8 +481,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           }
                           className="w-full px-2.5 py-1.5 border border-[#d7d3ca] dark:border-[#302f2f] rounded-[10px] bg-[#ffffff] dark:bg-[#111110] text-[#161616] dark:text-[#efece6]"
                         >
-                          <option value="Онлайн">{trCameraStatus('Онлайн', lang)}</option>
-                          <option value="Офлайн">{trCameraStatus('Офлайн', lang)}</option>
+                          <option value="Онлайн">
+                            {lang === 'en' ? 'Connected' : 'Холбогдсон'}
+                          </option>
+                          <option value="Офлайн">
+                            {lang === 'en' ? 'Disconnected' : 'Холболт тасарсан'}
+                          </option>
                         </select>
                       </div>
                     </div>
