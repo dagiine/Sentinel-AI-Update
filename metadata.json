@@ -1,6 +1,6 @@
 {
   "name": "Remix Sentinel AI",
-  "description": "Хүний хөдөлгөөний хэв маягт суурилсан ухаалаг хяналтын систем (Streamlit Prototype)",
+  "description": "PoseLift өгөгдөлд суурилсан хүний хөдөлгөөний хэв маягт үндэслэн дэлгүүрийн хулгайн сэжигтэй үйлдлийг AI-аар урьдчилан таамаглах систем",
   "requestFramePermissions": [],
   "majorCapabilities": [
     "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"

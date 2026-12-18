@@ -30,10 +30,10 @@ import { AlertItem, CameraItem, ReviewStatus, RiskLevel } from '../data/mockData
 
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 export const auth = getAuth(app);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
-export const googleProvider = new GoogleAuthProvider();
+const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+const googleProvider = new GoogleAuthProvider();
 
-export enum OperationType {
+enum OperationType {
   CREATE = 'create',
   UPDATE = 'update',
   DELETE = 'delete',
@@ -42,7 +42,7 @@ export enum OperationType {
   WRITE = 'write',
 }
 
-export interface FirestoreErrorInfo {
+interface FirestoreErrorInfo {
   error: string;
   operationType: OperationType;
   path: string | null;
@@ -59,7 +59,7 @@ export interface FirestoreErrorInfo {
   };
 }
 
-export function handleFirestoreError(
+function handleFirestoreError(
   error: unknown,
   operationType: OperationType,
   path: string | null
@@ -96,7 +96,6 @@ async function testConnection() {
 }
 void testConnection();
 
-export const signInWithGoogle = () => signInWithPopup(auth, googleProvider);
 export const logOut = () => signOut(auth);
 
 export async function signInWithGoogleWithResult(): Promise<AuthActionResult> {

@@ -2,13 +2,8 @@ import React from 'react';
 import { LogIn, Play, Plus, Smartphone, Upload, Video } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import { AlertItem, CameraItem, RiskLevel, VideoClipItem } from '../data/mockData';
-import {
-  trCameraStatus,
-  trDisclaimer,
-  trRisk,
-  trText,
-  useLang,
-} from '../lib/i18n';
+import { trCameraStatus, trDisclaimer, trText, useLang } from '../lib/i18n';
+import type { TrackedPoseFrame } from '../lib/poseEstimatorBrowser';
 import { RiskBadge, StatusBadge } from './Badges';
 import { CameraCard } from './CameraCard';
 
@@ -26,15 +21,25 @@ interface MonitoringViewProps {
   phoneLiveConnected?: boolean;
   phoneLiveStream: MediaStream | null;
   phoneLiveFrameUrl: string | null;
+  webcamConnected?: boolean;
+  webcamStream?: MediaStream | null;
+  webcamError?: string | null;
+  activeWebcamCameraId?: string | null;
+  activeLiveCameraId?: string | null;
   liveAiEnabled?: boolean;
   liveAiScore?: number | null;
   liveAiStatus?: string;
   liveAiRisk?: RiskLevel | null;
   liveAiThreshold?: number;
+  livePoses?: TrackedPoseFrame[];
+  liveFlaggedIds?: string[];
+  livePersonAiMap?: Record<string, number>;
+  onStartUsbCamera?: (cameraId: string) => void;
+  onStopUsbCamera?: () => void;
   onToggleLiveAi?: () => void;
   onChangeLiveAiThreshold?: (val: number) => void;
   onSelectCamera: (cameraId: string) => void;
-  onSimulateDetection: (cameraId: string) => void;
+  onSimulateDetection: (cameraId: string, presetClipId?: string) => void;
   onOpenCameraLarge: (cameraId: string) => void;
   onOpenIncident: (alertId: string, cameraId?: string) => void;
   onOpenPhoneDialog: () => void;
@@ -58,11 +63,21 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
   phoneLiveConnected = false,
   phoneLiveStream,
   phoneLiveFrameUrl,
+  webcamConnected = false,
+  webcamStream = null,
+  webcamError = null,
+  activeWebcamCameraId = null,
+  activeLiveCameraId = null,
   liveAiEnabled = true,
   liveAiScore = null,
   liveAiStatus = "",
   liveAiRisk = null,
-  liveAiThreshold = 0.72,
+  liveAiThreshold = 0.55,
+  livePoses = [],
+  liveFlaggedIds = [],
+  livePersonAiMap = {},
+  onStartUsbCamera,
+  onStopUsbCamera,
   onToggleLiveAi,
   onChangeLiveAiThreshold,
   onSelectCamera,
@@ -79,17 +94,17 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
 
   return (
     <div className="mx-auto max-w-[1280px] px-5 sm:px-8 lg:px-12 py-8 space-y-6">
-      <div className="flex flex-wrap justify-between items-end gap-3 border-b border-[#d7d3ca] dark:border-[#262523] pb-4">
+      <header className="flex flex-wrap justify-between items-end gap-3 border-b border-[#d7d3ca] dark:border-[#262523] pb-4">
         <div>
-          <div className="text-xs font-semibold uppercase tracking-[0.14em] text-[#65635e] dark:text-[#8e8c87]">
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#65635e] dark:text-[#8e8c87]">
             {lang === 'en' ? 'Loss Prevention' : 'Хяналтын самбар'}
-          </div>
+          </p>
           <h1 className="mt-1.5 text-2xl sm:text-3xl font-medium tracking-[-0.04em] text-[#161616] dark:text-[#efece6]">
             {lang === 'en' ? 'Live Monitoring' : 'Камерын хяналт'}
           </h1>
         </div>
         <div className="flex flex-wrap items-center gap-2 text-xs text-[#65635e] dark:text-[#8e8c87]">
-          <span className="font-mono-tabular mr-1">{nowDisplay.slice(0, 16)}</span>
+          <time className="font-mono-tabular mr-1">{nowDisplay.slice(0, 16)}</time>
           {user && (
             <>
               <button
@@ -111,10 +126,19 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
             </>
           )}
         </div>
-      </div>
+      </header>
+
+      {webcamError && (
+        <div
+          role="alert"
+          className="rounded-[16px] border border-[#ba3d2c]/35 dark:border-[#ed5145]/40 bg-[#ba3d2c]/10 dark:bg-[#ed5145]/10 px-4 py-2.5 text-xs text-[#ba3d2c] dark:text-[#ed5145]"
+        >
+          {webcamError}
+        </div>
+      )}
 
       {/* Бүртгэлтэй камерын тоо ба PoseLift бичлэг шалгах товч */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <section aria-label={lang === 'en' ? 'Camera Summary & Video Analysis' : 'Камер ба бичлэг шинжилгээ'} className="flex flex-wrap items-center justify-between gap-3">
         <div className="rounded-[16px] border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] px-4 py-2.5 flex-1 min-w-[220px] flex flex-wrap items-center justify-between gap-3 text-xs">
           {user ? (
             <div className="text-[#5e5c57] dark:text-[#bfbcb7]">
@@ -152,16 +176,12 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
           className="rounded-full border border-[#161616]/20 dark:border-[#a5efd9]/35 bg-[#ffffff] dark:bg-[#161616] hover:border-[#161616] dark:hover:border-[#a5efd9] text-[#161616] dark:text-[#a5efd9] px-4 py-2.5 text-xs font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer shrink-0"
         >
           <Upload className="w-3.5 h-3.5" />
-          <span>
-            {lang === 'en'
-              ? 'Analyze Video'
-              : 'Видео шинжлэх'}
-          </span>
+          <span>{lang === 'en' ? 'Analyze Video' : 'Видео шинжлэх'}</span>
         </button>
-      </div>
+      </section>
 
       <div className="flex flex-col lg:flex-row gap-5 items-start">
-        <div className="w-full lg:flex-1 min-w-0 space-y-4">
+        <section aria-label={lang === 'en' ? 'Camera Feeds' : 'Камерын харагдац'} className="w-full lg:flex-1 min-w-0 space-y-4">
           {!selectedCamera ? (
             <div className="rounded-[24px] border border-dashed border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] p-8 sm:p-10 text-center space-y-4">
               <div className="mx-auto grid h-12 w-12 place-items-center rounded-2xl border border-[#d7d3ca] dark:border-[#302f2f] bg-[#f7f5f0] dark:bg-[#161616] text-[#161616] dark:text-[#efece6]">
@@ -239,22 +259,113 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                   className="rounded-full bg-[#161616] text-[#efece6] dark:bg-[#efece6] dark:text-[#161616] hover:opacity-90 px-4 py-2.5 text-xs font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap transition-opacity cursor-pointer"
                 >
                   <Play className="w-3.5 h-3.5" />
-                  {lang === 'en' ? 'Analyze Video' : 'Видео шинжлэх'}
+                  {lang === 'en' ? 'Simulate Incident' : 'Сэжигтэй жишээ үүсгэх'}
                 </button>
               </div>
 
-              {phoneLiveConnected && (
-                <div className="rounded-xl border border-gray-500/30 px-4 py-3 text-xs">
-                  <div className="flex flex-wrap items-center gap-3">
-                    <button type="button" disabled={!phoneLiveStream} onClick={onToggleLiveAi} className="rounded-lg border px-3 py-2 disabled:opacity-50">{liveAiEnabled ? 'AI зогсоох' : 'AI шинжилгээ эхлүүлэх'}</button>
-                    <span>{liveAiStatus}</span>
-                    {liveAiScore !== null && <b>Peak NLL: {liveAiScore.toFixed(4)}</b>}
+              {/* Demo Incident Test Examples */}
+              <div className="rounded-[18px] border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] px-4 py-3 flex flex-wrap items-center justify-between gap-2.5">
+                <div className="text-xs">
+                  <span className="font-semibold text-[#161616] dark:text-[#efece6]">
+                    {lang === 'en' ? 'Demo Test Scenarios (Dec04_1858):' : 'Демо туршилтын жишээ (Dec04_1858):'}
+                  </span>{' '}
+                  <span className="text-[#65635e] dark:text-[#8e8c87]">
+                    {lang === 'en'
+                      ? 'Trigger a scored PoseLift incident on the selected camera'
+                      : 'Сонгосон камер дээр бэлэн жишээгээр анхааруулга үүсгэж шалгах'}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {[
+                    {
+                      clipId: '03_0267',
+                      mn: 'Тавиурын сэжигтэй үйлдэл',
+                      en: 'Shelf Grab · Multi-Person',
+                    },
+                    {
+                      clipId: '04_0213',
+                      mn: 'Бараа нуух хөдөлгөөн',
+                      en: 'Concealment Motion',
+                    },
+                    {
+                      clipId: '01_0245',
+                      mn: 'Огцом эргэж гарах',
+                      en: 'Abrupt Turn & Exit',
+                    },
+                  ].map((ex) => (
+                    <button
+                      key={ex.clipId}
+                      type="button"
+                      onClick={() => onSimulateDetection(selectedCamera.camera_id, ex.clipId)}
+                      className="rounded-full border border-[#d7d3ca] dark:border-[#302f2f] bg-[#f7f5f0] dark:bg-[#161616] hover:border-[#ba3d2c] dark:hover:border-[#ed5145] px-3 py-1.5 text-[11px] font-medium text-[#161616] dark:text-[#efece6] transition-colors cursor-pointer"
+                    >
+                      + {lang === 'en' ? ex.en : ex.mn}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {(phoneLiveConnected || webcamConnected) && (
+                <div className="rounded-[18px] border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] px-4 py-3 text-xs space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2.5">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <button
+                        type="button"
+                        onClick={onToggleLiveAi}
+                        className="rounded-full border border-[#d7d3ca] dark:border-[#302f2f] bg-[#f7f5f0] dark:bg-[#161616] px-3.5 py-1.5 font-semibold cursor-pointer"
+                      >
+                        {liveAiEnabled
+                          ? lang === 'en'
+                            ? 'Pause Live AI'
+                            : 'Шууд AI зогсоох'
+                          : lang === 'en'
+                            ? 'Start Live AI'
+                            : 'Шууд AI эхлүүлэх'}
+                      </button>
+                      <span className="font-mono-tabular text-[#5e5c57] dark:text-[#a5efd9]">
+                        {activeLiveCameraId ? `${activeLiveCameraId} · ` : ''}
+                        {liveAiStatus}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-3">
+                      {onChangeLiveAiThreshold && (
+                        <label className="flex items-center gap-2 font-mono-tabular text-[11px] text-[#65635e] dark:text-[#8e8c87]">
+                          <span>
+                            {lang === 'en' ? 'Alert' : 'Босго'} {Math.round(liveAiThreshold * 100)}%
+                          </span>
+                          <input
+                            type="range"
+                            min={0.35}
+                            max={0.85}
+                            step={0.02}
+                            value={liveAiThreshold}
+                            onChange={(e) => onChangeLiveAiThreshold(Number(e.target.value))}
+                            className="w-20 accent-[#161616] dark:accent-[#a5efd9] cursor-pointer"
+                          />
+                        </label>
+                      )}
+                      {liveAiScore !== null && (
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono-tabular font-semibold">
+                            AI {Math.round(liveAiScore * 100)}%
+                          </span>
+                          {liveAiRisk && <RiskBadge risk={liveAiRisk} />}
+                        </div>
+                      )}
+                    </div>
                   </div>
-                  <p className="mt-2">{lang === 'en' ? 'Independent 4-second clips, not continuous coverage. NLL is not a probability.' : '4 секундийн тусдаа бичлэгүүдээр шинжилнэ; тасралтгүй хяналт биш. NLL нь магадлал биш.'}</p>
+                  <p className="text-[11px] text-[#65635e] dark:text-[#8e8c87] leading-relaxed border-t border-[#e7e4de] dark:border-[#262523] pt-2">
+                    <strong className="text-[#161616] dark:text-[#efece6]">
+                      {lang === 'en' ? 'Detected shoplifting cues: ' : 'Сэжигтэй гэж таних үйлдэл: '}
+                    </strong>
+                    {lang === 'en'
+                      ? '① Reaching out & tucking items toward chest/pocket · ② Looking left/right or abrupt torso turns · ③ Bending/crouching low · ④ Sudden high-speed hand grab.'
+                      : '① Бараа руу сунгаж аваад цээж/халаас руу татаж нуух · ② Ийш тийш харж эргэх · ③ Доош бөхийж нуугдах · ④ Огцом хурдан гарын таталт (Бүтэн эсвэл цээжнээс дээш хэсэг тод харагдах үед).'}
+                  </p>
                 </div>
               )}
 
-              <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-1 xl:grid-cols-12 gap-4">
                 <div className="xl:col-span-7">
                   <CameraCard
                     camera={selectedCamera}
@@ -262,10 +373,28 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                     large
                     hasActiveAlert={pendingCamIds.has(selectedCamera.camera_id)}
                     nowDisplay={nowDisplay}
-                    liveStream={selectedCamera.camera_id === 'CAM-MOBILE' ? phoneLiveStream : null}
+                    liveStream={
+                      selectedCamera.camera_id === activeWebcamCameraId
+                        ? webcamStream
+                        : selectedCamera.camera_id === 'CAM-MOBILE'
+                          ? phoneLiveStream
+                          : null
+                    }
                     liveFrameUrl={
                       selectedCamera.camera_id === 'CAM-MOBILE' ? phoneLiveFrameUrl : null
                     }
+                    livePoses={
+                      selectedCamera.camera_id === activeLiveCameraId ? livePoses : []
+                    }
+                    liveFlaggedIds={
+                      selectedCamera.camera_id === activeLiveCameraId ? liveFlaggedIds : []
+                    }
+                    livePersonAiMap={
+                      selectedCamera.camera_id === activeLiveCameraId ? livePersonAiMap : {}
+                    }
+                    isUsbWebcamActive={selectedCamera.camera_id === activeWebcamCameraId}
+                    onStartUsbCamera={onStartUsbCamera}
+                    onStopUsbCamera={onStopUsbCamera}
                     onDeleteRegistered={(docId, camId) =>
                       onDeleteRegistered(docId, camId, selectedCamera.name)
                     }
@@ -273,41 +402,45 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                 </div>
                 <div className="xl:col-span-5 rounded-[20px] border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] p-4 space-y-3">
                   <div className="border-b border-[#e7e4de] dark:border-[#262523] pb-2.5">
-                    <div className="text-sm font-semibold text-[#161616] dark:text-[#efece6]">
+                    <h2 className="text-sm font-semibold text-[#161616] dark:text-[#efece6]">
                       {selectedCamera.camera_id} ·{' '}
                       {lang === 'en' ? 'Activity Feed' : 'Илрүүлэлтийн түүх'}
-                    </div>
+                    </h2>
                     <div className="text-xs text-[#65635e] dark:text-[#8e8c87] mt-0.5">
                       {lang === 'en' ? 'Zone: ' : 'Байршил: '}
                       {trText(selectedCamera.location, lang)} ·{' '}
                       {lang === 'en' ? 'Last frame: ' : 'Сүүлийн кадр: '}
-                      <span className="font-mono-tabular">
+                      <time className="font-mono-tabular">
                         {trText(selectedCamera.last_frame_time, lang)}
-                      </span>
+                      </time>
                     </div>
                   </div>
                   <div className="space-y-2 max-h-[240px] overflow-y-auto pr-1">
                     {selectedCamera.timeline.map((t, idx) => (
-                      <div
+                      <article
                         key={idx}
                         className="rounded-[12px] border border-[#e7e4de] dark:border-[#262523] bg-[#f7f5f0] dark:bg-[#161616] p-2.5 text-xs"
                       >
                         <div className="flex justify-between items-center mb-1">
-                          <span className="font-mono-tabular font-semibold text-[#161616] dark:text-[#efece6]">
+                          <time className="font-mono-tabular font-semibold text-[#161616] dark:text-[#efece6]">
                             {t.time}
-                          </span>
+                          </time>
                           <RiskBadge risk={t.risk} />
                         </div>
-                        <div className="text-[#5e5c57] dark:text-[#bfbcb7]">
+                        <p className="text-[#5e5c57] dark:text-[#bfbcb7]">
                           {trText(t.event, lang)}
-                        </div>
-                      </div>
+                        </p>
+                      </article>
                     ))}
                   </div>
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+              <div
+                className={`grid grid-cols-1 md:grid-cols-2 ${
+                  cameras.length > 4 ? 'xl:grid-cols-3' : ''
+                } gap-3.5`}
+              >
                 {cameras.map((cam) => (
                   <CameraCard
                     key={cam.docId || cam.camera_id}
@@ -315,8 +448,20 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                     isSelected={cam.camera_id === selectedCamera.camera_id}
                     hasActiveAlert={pendingCamIds.has(cam.camera_id)}
                     nowDisplay={nowDisplay}
-                    liveStream={cam.camera_id === 'CAM-MOBILE' ? phoneLiveStream : null}
+                    liveStream={
+                      cam.camera_id === activeWebcamCameraId
+                        ? webcamStream
+                        : cam.camera_id === 'CAM-MOBILE'
+                          ? phoneLiveStream
+                          : null
+                    }
                     liveFrameUrl={cam.camera_id === 'CAM-MOBILE' ? phoneLiveFrameUrl : null}
+                    livePoses={cam.camera_id === activeLiveCameraId ? livePoses : []}
+                    liveFlaggedIds={cam.camera_id === activeLiveCameraId ? liveFlaggedIds : []}
+                    livePersonAiMap={cam.camera_id === activeLiveCameraId ? livePersonAiMap : {}}
+                    isUsbWebcamActive={cam.camera_id === activeWebcamCameraId}
+                    onStartUsbCamera={onStartUsbCamera}
+                    onStopUsbCamera={onStopUsbCamera}
                     onOpenLarge={onOpenCameraLarge}
                     onDeleteRegistered={(docId, camId) =>
                       onDeleteRegistered(docId, camId, cam.name)
@@ -326,10 +471,10 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
               </div>
             </>
           )}
-        </div>
+        </section>
 
         {/* Баруун талын анхааруулгын жагсаалт */}
-        <div className="w-full lg:w-[350px] shrink-0 space-y-3">
+        <aside aria-label={lang === 'en' ? 'Active Alerts' : 'Анхааруулгын жагсаалт'} className="w-full lg:w-[350px] shrink-0 space-y-3">
           <div className="rounded-[20px] border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] p-4">
             <div className="flex items-center justify-between">
               <span className="text-sm font-semibold text-[#161616] dark:text-[#efece6]">
@@ -348,18 +493,28 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
 
           <div className="max-h-[580px] overflow-y-auto space-y-2.5 pr-0.5">
             {orderedAlerts.length === 0 ? (
-              <div className="rounded-[20px] border border-dashed border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] p-5 text-center text-xs text-[#65635e] dark:text-[#8e8c87] space-y-2">
+              <div className="rounded-[20px] border border-dashed border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] p-5 text-center text-xs text-[#65635e] dark:text-[#8e8c87] space-y-2.5">
                 <div>
                   {lang === 'en' ? 'No incidents flagged yet.' : 'Одоогоор үүссэн анхааруулга алга байна.'}
                 </div>
-                <button
-                  type="button"
-                  onClick={onOpenUploadDialog}
-                  className="rounded-full border border-[#d7d3ca] dark:border-[#302f2f] bg-[#f7f5f0] dark:bg-[#161616] px-3.5 py-1.5 text-[11px] font-semibold text-[#161616] dark:text-[#efece6] inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Upload className="w-3 h-3" />
-                  <span>{lang === 'en' ? 'Analyze Video' : 'Видео шинжлэх'}</span>
-                </button>
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onSimulateDetection(selectedCamera?.camera_id || 'CAM-02', '03_0267')}
+                    className="rounded-full bg-[#161616] text-[#efece6] dark:bg-[#efece6] dark:text-[#161616] px-3.5 py-1.5 text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Play className="w-3 h-3" />
+                    <span>{lang === 'en' ? 'Try Demo Alert' : 'Демо жишээ үүсгэх'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onOpenUploadDialog}
+                    className="rounded-full border border-[#d7d3ca] dark:border-[#302f2f] bg-[#f7f5f0] dark:bg-[#161616] px-3.5 py-1.5 text-[11px] font-semibold text-[#161616] dark:text-[#efece6] inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Upload className="w-3 h-3" />
+                    <span>{lang === 'en' ? 'Analyze Video' : 'Видео шинжлэх'}</span>
+                  </button>
+                </div>
               </div>
             ) : (
               orderedAlerts.map((alert) => {
@@ -371,7 +526,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                 );
                 const isPending = alert.review_status === 'Шалгах шаардлагатай';
                 return (
-                  <div
+                  <article
                     key={alert.alert_id}
                     className={`rounded-[20px] border p-3.5 space-y-2 transition-colors ${
                       isPending
@@ -399,14 +554,14 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                         {camName}
                       </div>
                       <div className="font-mono-tabular text-[11px] text-[#65635e] dark:text-[#8e8c87]">
-                        {alert.timestamp} · {lang === 'en' ? 'Confidence:' : 'AI:'}{' '}
+                        <time>{alert.timestamp}</time> · {lang === 'en' ? 'Confidence:' : 'AI:'}{' '}
                         <strong className="text-[#161616] dark:text-[#efece6]">
                           {Math.round(alert.ml_score * 100)}%
                         </strong>
                       </div>
-                      <div className="pt-0.5 text-[#161616] dark:text-[#efece6]">
+                      <p className="pt-0.5 text-[#161616] dark:text-[#efece6]">
                         {trText(alert.movement_summary, lang)}
-                      </div>
+                      </p>
                       <div className="pt-1">
                         <StatusBadge status={alert.review_status} />
                       </div>
@@ -423,24 +578,24 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                     >
                       {lang === 'en' ? 'Review Clip' : 'Бичлэг үзэж шалгах'}
                     </button>
-                  </div>
+                  </article>
                 );
               })
             )}
           </div>
 
-          <div className="rounded-[16px] border border-[#e7e4de] dark:border-[#262523] bg-[#f7f5f0] dark:bg-[#111110] px-3.5 py-2.5 text-[11px] text-[#65635e] dark:text-[#8e8c87] leading-snug">
+          <p className="rounded-[16px] border border-[#e7e4de] dark:border-[#262523] bg-[#f7f5f0] dark:bg-[#111110] px-3.5 py-2.5 text-[11px] text-[#65635e] dark:text-[#8e8c87] leading-snug">
             {trDisclaimer(lang)}
-          </div>
-        </div>
+          </p>
+        </aside>
       </div>
 
       {sortedByDateDesc.length > 1 && (
-        <div className="pt-6 border-t border-[#d7d3ca] dark:border-[#262523]">
+        <section aria-label={lang === 'en' ? 'Recent Incidents' : 'Өмнөх сэжигтэй үйл явдлууд'} className="pt-6 border-t border-[#d7d3ca] dark:border-[#262523]">
           <div className="flex flex-wrap justify-between items-baseline gap-2 mb-3">
-            <span className="text-sm font-semibold text-[#161616] dark:text-[#efece6]">
+            <h2 className="text-sm font-semibold text-[#161616] dark:text-[#efece6]">
               {lang === 'en' ? 'Recent Incidents' : 'Өмнөх сэжигтэй үйл явдлууд'}
-            </span>
+            </h2>
             <span className="text-xs text-[#65635e] dark:text-[#8e8c87]">
               {lang === 'en'
                 ? 'Latest flagged & reviewed events'
@@ -453,9 +608,13 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
               const clip = videoClips[hist.video_clip_id];
               const clipBadge =
                 clip?.live_frames?.length
-                  ? lang === 'en'
-                    ? 'Phone Feed'
-                    : 'Утасны бичлэг'
+                  ? clip.camera_id === 'CAM-MOBILE'
+                    ? lang === 'en'
+                      ? 'Phone Feed'
+                      : 'Утасны бичлэг'
+                    : lang === 'en'
+                      ? 'Live Camera'
+                      : 'Шууд бичлэг'
                   : clip?.source_type === 'cctv_clip'
                     ? lang === 'en'
                       ? 'CCTV Clip'
@@ -474,7 +633,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                 lang
               );
               return (
-                <div
+                <article
                   key={hist.alert_id}
                   className="rounded-[20px] border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] p-4 flex flex-col justify-between"
                 >
@@ -485,19 +644,19 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                         {lang === 'en' ? 'Confidence' : 'AI'} {Math.round(hist.ml_score * 100)}%
                       </span>
                     </div>
-                    <div className="text-sm font-semibold text-[#161616] dark:text-[#efece6]">
+                    <h3 className="text-sm font-semibold text-[#161616] dark:text-[#efece6]">
                       {camName}
-                    </div>
+                    </h3>
                     <div className="font-mono-tabular text-xs text-[#65635e] dark:text-[#8e8c87] mt-1">
-                      {hist.alert_id} · {hist.timestamp}
+                      {hist.alert_id} · <time>{hist.timestamp}</time>
                     </div>
                     <div className="mt-2">
                       <StatusBadge status={hist.review_status} />
                     </div>
                     {hist.employee_notes && (
-                      <div className="mt-2.5 text-xs text-[#5e5c57] dark:text-[#bfbcb7] bg-[#f7f5f0] dark:bg-[#161616] border border-[#e7e4de] dark:border-[#262523] rounded-[10px] px-3 py-2 line-clamp-2">
+                      <p className="mt-2.5 text-xs text-[#5e5c57] dark:text-[#bfbcb7] bg-[#f7f5f0] dark:bg-[#161616] border border-[#e7e4de] dark:border-[#262523] rounded-[10px] px-3 py-2 line-clamp-2">
                         {trText(hist.employee_notes, lang)}
-                      </div>
+                      </p>
                     )}
                   </div>
                   <button
@@ -507,11 +666,11 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                   >
                     {lang === 'en' ? 'View Clip' : 'Бичлэг үзэх'}
                   </button>
-                </div>
+                </article>
               );
             })}
           </div>
-        </div>
+        </section>
       )}
     </div>
   );

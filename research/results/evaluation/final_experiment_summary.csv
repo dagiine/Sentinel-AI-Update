@@ -1,4 +1,0 @@
-﻿Experiment,Dataset,ROC_AUC,PR_AUC_Normal,Average_Precision,Precision,Recall,F1,EER,Status
-STG-NF 1 Epoch,PoseLift,0.656005,0.834204,,,,,0.387875,Completed
-STG-NF 8 Epochs,PoseLift,0.665784,0.840014,,,,,0.378096,Completed
-Isolation Forest,Synthetic,0.995351,,0.989977,0.882459,0.976,0.926876,,Completed

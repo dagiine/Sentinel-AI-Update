@@ -230,7 +230,7 @@ export const CameraRegisterModal: React.FC<CameraRegisterModalProps> = ({
                     {lang === 'en' ? 'Paired Phone (WebRTC)' : 'Утасны WebRTC Камер'}
                   </option>
                   <option value="usb">
-                    {lang === 'en' ? 'USB / Local Webcam' : 'USB / Дотоод Камер'}
+                    {lang === 'en' ? 'USB / Computer Camera' : 'USB / Компьютерийн камер'}
                   </option>
                 </select>
               </div>
@@ -250,21 +250,29 @@ export const CameraRegisterModal: React.FC<CameraRegisterModalProps> = ({
               </div>
             </div>
 
-            <div>
-              <label className="block text-[11px] font-medium text-[#65635e] dark:text-[#8e8c87] mb-1.5">
+            {sourceType === 'usb' ? (
+              <div className="rounded-[12px] border border-[#237a4b]/30 dark:border-[#5fb477]/35 bg-[#237a4b]/8 dark:bg-[#5fb477]/10 px-3.5 py-2.5 text-[11px] leading-relaxed text-[#237a4b] dark:text-[#a5efd9]">
                 {lang === 'en'
-                  ? 'Stream URL (RTSP / WebRTC, optional)'
-                  : 'Урсгалын хаяг (RTSP / WebRTC URL, заавал биш)'}
-              </label>
-              <input
-                type="text"
-                maxLength={240}
-                value={streamUrl}
-                onChange={(e) => setStreamUrl(e.target.value)}
-                placeholder="rtsp://192.168.1.50:554/stream1"
-                className="w-full px-3 py-2 text-xs border border-[#d7d3ca] dark:border-[#302f2f] rounded-[12px] bg-[#f7f5f0] dark:bg-[#161616] text-[#161616] dark:text-[#efece6] font-mono-tabular"
-              />
-            </div>
+                  ? 'After saving, your browser will prompt for webcam permission and stream your computer camera live on this channel.'
+                  : 'Хадгалах товч дармагц хөтөч таны компьютерийн камерыг асаах зөвшөөрөл асууж энэ суваг дээр шууд дамжуулна.'}
+              </div>
+            ) : (
+              <div>
+                <label className="block text-[11px] font-medium text-[#65635e] dark:text-[#8e8c87] mb-1.5">
+                  {lang === 'en'
+                    ? 'Stream URL (RTSP / WebRTC, optional)'
+                    : 'Урсгалын хаяг (RTSP / WebRTC URL, заавал биш)'}
+                </label>
+                <input
+                  type="text"
+                  maxLength={240}
+                  value={streamUrl}
+                  onChange={(e) => setStreamUrl(e.target.value)}
+                  placeholder="rtsp://192.168.1.50:554/stream1"
+                  className="w-full px-3 py-2 text-xs border border-[#d7d3ca] dark:border-[#302f2f] rounded-[12px] bg-[#f7f5f0] dark:bg-[#161616] text-[#161616] dark:text-[#efece6] font-mono-tabular"
+                />
+              </div>
+            )}
 
             <div className="grid grid-cols-2 gap-3">
               <div>

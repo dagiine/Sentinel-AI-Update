@@ -267,8 +267,9 @@ export const MobileCameraPage: React.FC<MobileCameraPageProps> = ({ initialCode 
       const mediaStream = await navigator.mediaDevices.getUserMedia({
         video: {
           facingMode: { ideal: nextFacing },
-          width: { ideal: 640 },
-          height: { ideal: 360 },
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
+          aspectRatio: { ideal: 16 / 9 },
           frameRate: { ideal: 15, max: 24 },
         },
         audio: false,
@@ -354,17 +355,34 @@ export const MobileCameraPage: React.FC<MobileCameraPageProps> = ({ initialCode 
 
       const canvas = canvasRef.current || document.createElement('canvas');
       canvasRef.current = canvas;
-      canvas.width = 480;
-      canvas.height = 270;
+      canvas.width = 640;
+      canvas.height = 360;
       const ctx = canvas.getContext('2d');
 
       timerRef.current = window.setInterval(() => {
         const video = videoRef.current;
         const activeWs = wsRef.current;
         if (!video || !ctx || !activeWs || activeWs.readyState !== WebSocket.OPEN) return;
-        if (video.readyState < 2) return;
-        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-        const frame = canvas.toDataURL('image/jpeg', 0.62);
+        if (video.readyState < 2 || !video.videoWidth || !video.videoHeight) return;
+
+        const vw = video.videoWidth;
+        const vh = video.videoHeight;
+        const targetRatio = canvas.width / canvas.height;
+        const srcRatio = vw / vh;
+        let sx = 0;
+        let sy = 0;
+        let sw = vw;
+        let sh = vh;
+        if (srcRatio > targetRatio) {
+          sw = vh * targetRatio;
+          sx = (vw - sw) * 0.5;
+        } else if (srcRatio < targetRatio) {
+          sh = vw / targetRatio;
+          sy = (vh - sh) * 0.5;
+        }
+
+        ctx.drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+        const frame = canvas.toDataURL('image/jpeg', 0.68);
         activeWs.send(
           JSON.stringify({
             type: 'video:frame',
@@ -374,7 +392,7 @@ export const MobileCameraPage: React.FC<MobileCameraPageProps> = ({ initialCode 
           })
         );
         setFramesSent((n) => n + 1);
-      }, 160);
+      }, 150);
 
       setStreaming(true);
     } catch (err) {
@@ -655,7 +673,7 @@ export const MobileCameraPage: React.FC<MobileCameraPageProps> = ({ initialCode 
             className="rounded-full border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#161616] hover:border-[#8e8c87] text-[#161616] dark:text-[#efece6] py-3 px-4 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
           >
             <RefreshCw className="w-3.5 h-3.5" />
-            <span>{lang === 'en' ? 'Flip Camera' : 'Камер солих'}</span>
+            <span>{lang === 'en' ? 'Flip Camera' : 'Камер эргүүлэх'}</span>
           </button>
         </div>
       </main>

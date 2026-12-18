@@ -83,11 +83,11 @@ export const IncidentDetailsView: React.FC<IncidentDetailsViewProps> = ({
 
   return (
     <div className="mx-auto max-w-[1280px] px-5 sm:px-8 lg:px-12 py-8 space-y-5">
-      <div className="flex flex-wrap justify-between items-end gap-2 pb-4 border-b border-[#d7d3ca] dark:border-[#262523]">
+      <header className="flex flex-wrap justify-between items-end gap-2 pb-4 border-b border-[#d7d3ca] dark:border-[#262523]">
         <div>
-          <div className="text-xs font-semibold uppercase tracking-[0.14em] text-[#65635e] dark:text-[#8e8c87]">
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#65635e] dark:text-[#8e8c87]">
             {lang === 'en' ? 'Clip Review' : 'Үйл явдлын шинжилгээ'}
-          </div>
+          </p>
           <h1 className="mt-1.5 text-2xl sm:text-3xl font-medium tracking-[-0.04em] text-[#161616] dark:text-[#efece6]">
             {lang === 'en' ? 'Incident Playback & Review' : 'Үйл явдлын түүх ба бичлэг шалгалт'}
           </h1>
@@ -99,9 +99,9 @@ export const IncidentDetailsView: React.FC<IncidentDetailsViewProps> = ({
         >
           {lang === 'en' ? '← Back to Incident Log' : '← Анхааруулга руу буцах'}
         </button>
-      </div>
+      </header>
 
-      <div className="rounded-[20px] border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] p-3 flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center">
+      <nav aria-label={lang === 'en' ? 'Incident selector' : 'Үйл явдал сонгогч'} className="rounded-[20px] border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] p-3 flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center">
         <button
           type="button"
           disabled={currentIdx <= 0}
@@ -133,10 +133,10 @@ export const IncidentDetailsView: React.FC<IncidentDetailsViewProps> = ({
         >
           {lang === 'en' ? 'Next →' : 'Дараах →'}
         </button>
-      </div>
+      </nav>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <div className="lg:col-span-7 space-y-4">
+        <section aria-label={lang === 'en' ? 'Clip & Review Form' : 'Бичлэг ба шалгалтын хэсэг'} className="lg:col-span-7 space-y-4">
           <VideoClipPlayer
             alert={activeAlert}
             videoClip={videoClips[activeAlert.video_clip_id]}
@@ -154,14 +154,14 @@ export const IncidentDetailsView: React.FC<IncidentDetailsViewProps> = ({
             onSaveReview={onSaveReview}
             onAfterSave={onBackToAlerts}
           />
-        </div>
+        </section>
 
-        <div className="lg:col-span-5 space-y-4">
-          <div className="rounded-[20px] border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] p-4 space-y-3">
+        <aside aria-label={lang === 'en' ? 'Incident Details & Timeline' : 'Үйл явдлын дэлгэрэнгүй'} className="lg:col-span-5 space-y-4">
+          <section className="rounded-[20px] border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] p-4 space-y-3">
             <div className="flex items-center justify-between pb-2.5 border-b border-[#e7e4de] dark:border-[#262523]">
-              <span className="text-sm font-semibold text-[#161616] dark:text-[#efece6]">
+              <h2 className="text-sm font-semibold text-[#161616] dark:text-[#efece6]">
                 {lang === 'en' ? 'Incident Details' : 'Үйл явдлын мэдээлэл'}
-              </span>
+              </h2>
               <div className="flex gap-3">
                 <RiskBadge risk={activeAlert.risk_level} />
                 <StatusBadge status={activeAlert.review_status} />
@@ -190,9 +190,9 @@ export const IncidentDetailsView: React.FC<IncidentDetailsViewProps> = ({
                 <span className="text-[#65635e] dark:text-[#8e8c87]">
                   {lang === 'en' ? 'Timestamp:' : 'Илэрсэн цаг:'}
                 </span>{' '}
-                <strong className="font-mono-tabular text-[#161616] dark:text-[#efece6]">
+                <time className="font-mono-tabular font-semibold text-[#161616] dark:text-[#efece6]">
                   {activeAlert.timestamp}
-                </strong>
+                </time>
               </div>
               <div>
                 <span className="text-[#65635e] dark:text-[#8e8c87]">
@@ -233,17 +233,17 @@ export const IncidentDetailsView: React.FC<IncidentDetailsViewProps> = ({
                 {trText(activeAlert.movement_features.movement_duration, lang)}
               </div>
             </div>
-            <div className="text-[11px] text-[#65635e] dark:text-[#8e8c87] bg-[#f7f5f0] dark:bg-[#161616] border border-[#e7e4de] dark:border-[#262523] rounded-[12px] px-3 py-2">
+            <p className="text-[11px] text-[#65635e] dark:text-[#8e8c87] bg-[#f7f5f0] dark:bg-[#161616] border border-[#e7e4de] dark:border-[#262523] rounded-[12px] px-3 py-2">
               {trDisclaimer(lang)}
-            </div>
-          </div>
+            </p>
+          </section>
 
-          <div className="rounded-[20px] border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] p-4 space-y-2.5">
-            <div className="text-sm font-semibold text-[#161616] dark:text-[#efece6] pb-2 border-b border-[#e7e4de] dark:border-[#262523]">
+          <section className="rounded-[20px] border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] p-4 space-y-2.5">
+            <h2 className="text-sm font-semibold text-[#161616] dark:text-[#efece6] pb-2 border-b border-[#e7e4de] dark:border-[#262523]">
               {lang === 'en'
                 ? 'AI Summary & Event Timeline'
                 : 'AI тайлбар ба бичлэгийн цагийн дараалал'}
-            </div>
+            </h2>
             <p className="text-xs text-[#5e5c57] dark:text-[#bfbcb7] leading-relaxed">
               {trText(activeAlert.genai_explanation, lang)}
             </p>
@@ -267,15 +267,15 @@ export const IncidentDetailsView: React.FC<IncidentDetailsViewProps> = ({
                 {lang === 'en' ? 'Follow-through & exit' : 'Үйл явдлын дараах хэсэг'}
               </div>
             </div>
-          </div>
-        </div>
+          </section>
+        </aside>
       </div>
 
-      <div className="pt-4 border-t border-[#d7d3ca] dark:border-[#262523]">
+      <section aria-label={lang === 'en' ? 'Recent Incidents' : 'Өмнөх сэжигтэй үйл явдлууд'} className="pt-4 border-t border-[#d7d3ca] dark:border-[#262523]">
         <div className="flex justify-between items-baseline mb-3">
-          <span className="text-sm font-semibold text-[#161616] dark:text-[#efece6]">
+          <h2 className="text-sm font-semibold text-[#161616] dark:text-[#efece6]">
             {lang === 'en' ? 'Recent Incidents' : 'Өмнөх сэжигтэй үйл явдлууд'}
-          </span>
+          </h2>
           <span className="text-xs text-[#65635e] dark:text-[#8e8c87]">
             {lang === 'en'
               ? 'Select any incident card to review its clip'
@@ -306,7 +306,7 @@ export const IncidentDetailsView: React.FC<IncidentDetailsViewProps> = ({
               lang
             );
             return (
-              <div
+              <article
                 key={hist.alert_id}
                 className="rounded-[20px] border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] p-4 flex flex-col justify-between"
               >
@@ -317,11 +317,11 @@ export const IncidentDetailsView: React.FC<IncidentDetailsViewProps> = ({
                       {lang === 'en' ? 'Confidence' : 'AI'} {Math.round(hist.ml_score * 100)}%
                     </span>
                   </div>
-                  <div className="text-sm font-semibold text-[#161616] dark:text-[#efece6]">
+                  <h3 className="text-sm font-semibold text-[#161616] dark:text-[#efece6]">
                     {camName}
-                  </div>
+                  </h3>
                   <div className="font-mono-tabular text-xs text-[#65635e] dark:text-[#8e8c87] mt-1">
-                    {hist.alert_id} · {hist.timestamp}
+                    {hist.alert_id} · <time>{hist.timestamp}</time>
                   </div>
                   <div className="mt-2">
                     <StatusBadge status={hist.review_status} />
@@ -334,11 +334,11 @@ export const IncidentDetailsView: React.FC<IncidentDetailsViewProps> = ({
                 >
                   {lang === 'en' ? 'View Clip' : 'Бичлэг үзэх'}
                 </button>
-              </div>
+              </article>
             );
           })}
         </div>
-      </div>
+      </section>
     </div>
   );
 };

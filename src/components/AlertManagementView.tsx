@@ -91,11 +91,11 @@ export const AlertManagementView: React.FC<AlertManagementViewProps> = ({
 
   return (
     <div className="mx-auto max-w-[1280px] px-5 sm:px-8 lg:px-12 py-8 space-y-5">
-      <div className="flex flex-wrap justify-between items-end gap-3 pb-4 border-b border-[#d7d3ca] dark:border-[#262523]">
+      <header className="flex flex-wrap justify-between items-end gap-3 pb-4 border-b border-[#d7d3ca] dark:border-[#262523]">
         <div>
-          <div className="text-xs font-semibold uppercase tracking-[0.14em] text-[#65635e] dark:text-[#8e8c87]">
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#65635e] dark:text-[#8e8c87]">
             {lang === 'en' ? 'Incident Triage' : 'Анхааруулгын удирдлага'}
-          </div>
+          </p>
           <h1 className="mt-1.5 text-2xl sm:text-3xl font-medium tracking-[-0.04em] text-[#161616] dark:text-[#efece6]">
             {lang === 'en' ? 'Incident Log' : 'Анхааруулга'}
           </h1>
@@ -115,9 +115,9 @@ export const AlertManagementView: React.FC<AlertManagementViewProps> = ({
             <span>{lang === 'en' ? 'Analyze Video' : 'Бичлэг шалгах'}</span>
           </button>
         </div>
-      </div>
+      </header>
 
-      <div className="rounded-[20px] border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] p-4 grid grid-cols-1 md:grid-cols-4 gap-3.5">
+      <section aria-label={lang === 'en' ? 'Filters' : 'Шүүлтүүр'} className="rounded-[20px] border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] p-4 grid grid-cols-1 md:grid-cols-4 gap-3.5">
         <div>
           <label className="block text-[11px] font-medium text-[#65635e] dark:text-[#8e8c87] mb-1.5">
             {lang === 'en' ? 'Search' : 'Хайлт'}
@@ -177,9 +177,9 @@ export const AlertManagementView: React.FC<AlertManagementViewProps> = ({
             className="w-full px-3 py-2 text-xs border border-[#d7d3ca] dark:border-[#302f2f] rounded-[12px] bg-[#f7f5f0] dark:bg-[#161616] text-[#161616] dark:text-[#efece6]"
           />
         </div>
-      </div>
+      </section>
 
-      <div className="rounded-[20px] border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] overflow-hidden">
+      <section aria-label={lang === 'en' ? 'Incidents Table' : 'Анхааруулгын хүснэгт'} className="rounded-[20px] border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-xs text-left">
             <thead className="bg-[#f7f5f0] dark:bg-[#161616] text-[#65635e] dark:text-[#8e8c87] border-b border-[#d7d3ca] dark:border-[#262523]">
@@ -229,7 +229,7 @@ export const AlertManagementView: React.FC<AlertManagementViewProps> = ({
                         {a.alert_id}
                       </td>
                       <td className="py-3 px-4 font-mono-tabular text-[#65635e] dark:text-[#8e8c87] whitespace-nowrap">
-                        {a.timestamp}
+                        <time>{a.timestamp}</time>
                       </td>
                       <td className="py-3 px-4 whitespace-nowrap font-medium text-[#161616] dark:text-[#efece6]">
                         {camName}
@@ -282,7 +282,7 @@ export const AlertManagementView: React.FC<AlertManagementViewProps> = ({
             </tbody>
           </table>
         </div>
-      </div>
+      </section>
     </div>
   );
 };

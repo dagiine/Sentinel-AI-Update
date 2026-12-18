@@ -1,4 +1,0 @@
-Model,Learning_Type,ROC_AUC,PR_AUC_Normal,EER,Precision,Recall,F1,Training_Seconds,Status
-STG-NF (1 Epoch),Unsupervised,0.656005,0.834204,0.387875,,,,44.14,Completed
-STG-NF (8 Epochs),Unsupervised,0.665784,0.840014,0.378096,,,,1321.2,Completed
-Isolation Forest,Unsupervised,,,,,,,,Pending

@@ -121,21 +121,6 @@ export const PhoneConnectModal: React.FC<PhoneConnectModalProps> = ({
                 onChange={(e) => onPublicOriginChange(e.target.value)}
                 className="w-full px-2.5 py-1.5 text-[11px] font-mono-tabular border border-[#d7d3ca] dark:border-[#302f2f] rounded-[10px] bg-[#ffffff] dark:bg-[#111110] text-[#161616] dark:text-[#efece6]"
               />
-              {phonePublicOrigin.includes('ais-dev-') && (
-                <div className="text-[10px] leading-snug text-[#ba3d2c] dark:text-[#e6a23c]">
-                  {lang === 'en' ? (
-                    <>
-                      Note: <code>ais-dev-*</code> is a private dev URL that won’t open on a phone.
-                      Paste your Vercel or Shared App URL here instead.
-                    </>
-                  ) : (
-                    <>
-                      Анхаар: <code>ais-dev-*</code> нь хөгжүүлэгчийн хувийн хаяг тул утсан дээр
-                      нээгдэхгүй. Энд Vercel эсвэл Shared App URL хаягаа бичнэ үү.
-                    </>
-                  )}
-                </div>
-              )}
               <button
                 type="button"
                 onClick={() => {

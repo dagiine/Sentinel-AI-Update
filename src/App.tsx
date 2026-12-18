@@ -21,8 +21,14 @@ import {
   ReviewStatus,
   TimelineEvent,
   VideoClipItem,
+  createDemoReportAlerts,
   formatNowTimestamp,
 } from './data/mockData';
+import {
+  ALERT_POSELIFT_SEQUENCE_IDS,
+  POSELIFT_TEST_CLIPS,
+} from './data/poseliftTestClips';
+import { scorePoseLiftClipWithModel } from './lib/stgNF';
 import { LanguageProvider, trDisclaimer, useLang } from './lib/i18n';
 import {
   auth,
@@ -140,9 +146,7 @@ function SentinelDashboardApp() {
   const [isPlayingEvidence, setIsPlayingEvidence] = useState(false);
   const [scrubSec, setScrubSec] = useState(5.0);
 
-  // 7. Тохиргооны хуудасны төлөв
-  const [dataMode, setDataMode] = useState<'mock' | 'api'>('mock');
-  const [apiBaseUrl, setApiBaseUrl] = useState<string>('https://localhost:8000');
+  // 7. Тохиргооны хуудасны санал хүсэлт
   const [settingsFeedback, setSettingsFeedback] = useState<{ ok: boolean; msg: string } | null>(
     null
   );
@@ -170,8 +174,178 @@ function SentinelDashboardApp() {
   });
 
   const [livePhoneTimeline, setLivePhoneTimeline] = useState<TimelineEvent[]>([]);
+  const [liveWebcamTimeline, setLiveWebcamTimeline] = useState<TimelineEvent[]>([]);
+  const [webcamStream, setWebcamStream] = useState<MediaStream | null>(null);
+  const [webcamError, setWebcamError] = useState<string | null>(null);
+  const [activeWebcamTargetId, setActiveWebcamTargetId] = useState<string | null>(null);
 
-  // Утасны шууд дүрснээс хөдөлгөөний хэвийн бус огцом өөрчлөлт илрүүлэх hook
+  const baseCameras = user ? registeredCameras : demoCameras;
+
+  const webcamConnected = Boolean(
+    webcamStream && webcamStream.getVideoTracks().some((t) => t.readyState === 'live')
+  );
+
+  const effectiveWebcamCameraId = useMemo(() => {
+    if (!webcamConnected) return null;
+    const onlineUsbCams = baseCameras.filter(
+      (c) => c.sourceType === 'usb' && c.status === 'Онлайн'
+    );
+    if (onlineUsbCams.length === 0) return null;
+    if (
+      activeWebcamTargetId &&
+      onlineUsbCams.some((c) => c.camera_id === activeWebcamTargetId)
+    ) {
+      return activeWebcamTargetId;
+    }
+    if (onlineUsbCams.some((c) => c.camera_id === selectedCameraId)) {
+      return selectedCameraId;
+    }
+    return onlineUsbCams[0].camera_id;
+  }, [webcamConnected, baseCameras, activeWebcamTargetId, selectedCameraId]);
+
+  const stopWebcam = () => {
+    if (webcamStream) {
+      webcamStream.getTracks().forEach((t) => t.stop());
+    }
+    setWebcamStream(null);
+    setActiveWebcamTargetId(null);
+    setWebcamError(null);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (webcamStream) {
+        webcamStream.getTracks().forEach((t) => t.stop());
+      }
+    };
+  }, [webcamStream]);
+
+  useEffect(() => {
+    if (webcamConnected && !effectiveWebcamCameraId) {
+      stopWebcam();
+    }
+  }, [webcamConnected, effectiveWebcamCameraId]);
+
+  const startWebcamForCamera = async (targetCamId: string): Promise<boolean> => {
+    if (webcamConnected && webcamStream) {
+      setActiveWebcamTargetId(targetCamId);
+      setSelectedCameraId(targetCamId);
+      setWebcamError(null);
+      return true;
+    }
+
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setWebcamError(
+        lang === 'en'
+          ? 'Browser camera access is unavailable.'
+          : 'Энэ хөтөч дээр камер асаах боломжгүй байна.'
+      );
+      return false;
+    }
+
+    try {
+      setWebcamError(null);
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
+          aspectRatio: { ideal: 16 / 9 },
+          frameRate: { ideal: 20, max: 30 },
+        },
+        audio: false,
+      });
+      setWebcamStream(stream);
+      setActiveWebcamTargetId(targetCamId);
+      setSelectedCameraId(targetCamId);
+      return true;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      if (/NotAllowed|Permission/i.test(msg)) {
+        setWebcamError(
+          lang === 'en'
+            ? 'Camera permission denied. Allow camera access in your browser.'
+            : 'Компьютерийн камер ашиглах зөвшөөрөл татгалзлаа. Хөтчийн тохиргооноос зөвшөөрнө үү.'
+        );
+      } else {
+        setWebcamError(
+          lang === 'en'
+            ? 'Could not start computer camera. Check if another app is using it.'
+            : 'Компьютерийн камер нээж чадсангүй. Өөр програм камер ашиглаагүй эсэхийг шалгана уу.'
+        );
+      }
+      return false;
+    }
+  };
+
+  const activeLiveCamera = useMemo(() => {
+    const usbCam = effectiveWebcamCameraId
+      ? baseCameras.find((c) => c.camera_id === effectiveWebcamCameraId)
+      : undefined;
+
+    if (
+      selectedCameraId === effectiveWebcamCameraId &&
+      effectiveWebcamCameraId &&
+      webcamConnected &&
+      webcamStream
+    ) {
+      return {
+        connected: true,
+        cameraId: effectiveWebcamCameraId,
+        cameraLabel:
+          usbCam?.location || (lang === 'en' ? 'Computer Camera' : 'Компьютерийн камер'),
+        stream: webcamStream,
+        frameUrl: null as string | null,
+      };
+    }
+    if (selectedCameraId === 'CAM-MOBILE' && phoneLiveConnected) {
+      return {
+        connected: true,
+        cameraId: 'CAM-MOBILE',
+        cameraLabel: phoneDeviceName || (lang === 'en' ? 'Phone Camera' : 'Утасны камер'),
+        stream: phoneLiveStream,
+        frameUrl: phoneLiveFrameUrl,
+      };
+    }
+    if (effectiveWebcamCameraId && webcamConnected && webcamStream) {
+      return {
+        connected: true,
+        cameraId: effectiveWebcamCameraId,
+        cameraLabel:
+          usbCam?.location || (lang === 'en' ? 'Computer Camera' : 'Компьютерийн камер'),
+        stream: webcamStream,
+        frameUrl: null as string | null,
+      };
+    }
+    if (phoneLiveConnected) {
+      return {
+        connected: true,
+        cameraId: 'CAM-MOBILE',
+        cameraLabel: phoneDeviceName || (lang === 'en' ? 'Phone Camera' : 'Утасны камер'),
+        stream: phoneLiveStream,
+        frameUrl: phoneLiveFrameUrl,
+      };
+    }
+    return {
+      connected: false,
+      cameraId: 'CAM-MOBILE',
+      cameraLabel: lang === 'en' ? 'Live Camera' : 'Шууд камер',
+      stream: null as MediaStream | null,
+      frameUrl: null as string | null,
+    };
+  }, [
+    baseCameras,
+    selectedCameraId,
+    effectiveWebcamCameraId,
+    webcamConnected,
+    webcamStream,
+    phoneLiveConnected,
+    phoneDeviceName,
+    phoneLiveStream,
+    phoneLiveFrameUrl,
+    lang,
+  ]);
+
+  // Утас болон компьютерийн шууд камераас хөдөлгөөний сэжигтэй үйлдэл илрүүлэх hook
   const {
     aiEnabled: liveAiEnabled,
     setAiEnabled: setLiveAiEnabled,
@@ -180,11 +354,15 @@ function SentinelDashboardApp() {
     liveScore: liveAiScore,
     liveStatus: liveAiStatus,
     liveRisk: liveAiRisk,
+    livePoses,
+    liveFlaggedIds,
+    livePersonAiMap,
   } = useLiveCameraAnalyzer({
-    phoneLiveConnected,
-    phoneDeviceName,
-    phoneLiveStream,
-    phoneLiveFrameUrl,
+    liveConnected: activeLiveCamera.connected,
+    cameraId: activeLiveCamera.cameraId,
+    cameraLabel: activeLiveCamera.cameraLabel,
+    liveStream: activeLiveCamera.stream,
+    liveFrameUrl: activeLiveCamera.frameUrl,
     onAnomalyDetected: (newAlert, newClip) => {
       if (user) {
         setUserSessionAlerts((prev) => [newAlert, ...prev]);
@@ -206,15 +384,17 @@ function SentinelDashboardApp() {
       setSeenPopupAlertIds((prev) =>
         prev.includes(newAlert.alert_id) ? prev : [...prev, newAlert.alert_id]
       );
-      setLivePhoneTimeline((prev) => [
-        {
-          time: newAlert.timestamp.slice(11),
-          event: `${newAlert.movement_summary} (${newAlert.alert_id})`,
-          score: newAlert.ml_score,
-          risk: newAlert.risk_level,
-        },
-        ...prev.slice(0, 14),
-      ]);
+      const timelineEntry: TimelineEvent = {
+        time: newAlert.timestamp.slice(11),
+        event: `${newAlert.movement_summary} (${newAlert.alert_id})`,
+        score: newAlert.ml_score,
+        risk: newAlert.risk_level,
+      };
+      if (newAlert.camera_id === 'CAM-MOBILE') {
+        setLivePhoneTimeline((prev) => [timelineEntry, ...prev.slice(0, 14)]);
+      } else {
+        setLiveWebcamTimeline((prev) => [timelineEntry, ...prev.slice(0, 14)]);
+      }
       setActivePopupAlertId(newAlert.alert_id);
     },
     onAppendClipFrame: (clipId, frameUrl) => {
@@ -233,36 +413,49 @@ function SentinelDashboardApp() {
     },
   });
 
-  // Идэвхтэй камеруудын жагсаалт (+ холбогдсон утасны камер)
+  // Идэвхтэй камеруудын жагсаалт (+ холбогдсон утасны камер болон идэвхтэй USB камер)
   const cameras = useMemo(() => {
-    const base = user ? registeredCameras : demoCameras;
-    if (!phoneLiveConnected) return base;
+    const mappedBase = baseCameras.map((c) => {
+      if (effectiveWebcamCameraId && c.camera_id === effectiveWebcamCameraId) {
+        return {
+          ...c,
+          motion_status:
+            activeLiveCamera.cameraId === c.camera_id ? liveAiStatus : 'Шууд камер',
+          last_frame_time: 'Шууд урсгал',
+          timeline: liveWebcamTimeline.length > 0 ? liveWebcamTimeline : c.timeline,
+        };
+      }
+      return c;
+    });
 
-    const liveMobileCam: CameraItem = {
+    if (!phoneLiveConnected) return mappedBase;
+
+    const mobileCam: CameraItem = {
       camera_id: 'CAM-MOBILE',
       name: `CAM-MOBILE — ${phoneCamLabel.trim() || phoneDeviceName}`,
       location: phoneDeviceName || 'Утасны камер',
       status: 'Онлайн',
-      motion_status: liveAiStatus,
+      motion_status:
+        activeLiveCamera.cameraId === 'CAM-MOBILE' ? liveAiStatus : 'Шууд камер',
       fps: 15,
-      resolution: '640x360',
+      resolution: '1280x720',
       last_frame_time: 'Шууд урсгал',
       sourceType: 'webrtc',
       isRegistered: false,
       timeline: livePhoneTimeline,
     };
-    return [liveMobileCam, ...base.filter((c) => c.camera_id !== 'CAM-MOBILE')];
+
+    return [mobileCam, ...mappedBase.filter((c) => c.camera_id !== 'CAM-MOBILE')];
   }, [
-    user,
-    registeredCameras,
-    demoCameras,
+    baseCameras,
+    effectiveWebcamCameraId,
     phoneLiveConnected,
     phoneCamLabel,
     phoneDeviceName,
-    liveAiScore,
-    liveAiThreshold,
+    activeLiveCamera.cameraId,
     liveAiStatus,
     livePhoneTimeline,
+    liveWebcamTimeline,
   ]);
 
   const navItems = useMemo<{ key: PageKey; label: string; icon: React.ReactNode }[]>(
@@ -358,6 +551,8 @@ function SentinelDashboardApp() {
       return b.timestamp.localeCompare(a.timestamp);
     });
   }, [user, savedReviews, userSessionAlerts, baseAlerts]);
+
+  const demoReportAlerts = useMemo(() => createDemoReportAlerts(), []);
 
   const suggestedCameraId = useMemo(
     () => `CAM-${String(cameras.length + 1).padStart(2, '0')}`,
@@ -511,6 +706,8 @@ function SentinelDashboardApp() {
     currentPage === 'dashboard' ||
     (Boolean(user) && currentPage === 'home');
 
+  const demoAutoTriggeredRef = useRef<boolean>(false);
+
   // Хяналтын дэлгэц дээр шинэ анхааруулга орж ирвэл popup харуулах
   useEffect(() => {
     if (!isMonitoringView || activePopupAlertId !== null) return;
@@ -597,6 +794,9 @@ function SentinelDashboardApp() {
       };
       setDemoCameras((prev) => [...prev, demoCam]);
       setSelectedCameraId(cleanCamId);
+      if (input.sourceType === 'usb' && input.status === 'Онлайн') {
+        void startWebcamForCamera(cleanCamId);
+      }
       return {
         ok: true,
         msg:
@@ -609,6 +809,9 @@ function SentinelDashboardApp() {
     try {
       const createdId = await registerCameraInDb(user.uid, input);
       setSelectedCameraId(createdId);
+      if (input.sourceType === 'usb' && input.status === 'Онлайн') {
+        void startWebcamForCamera(createdId);
+      }
       return {
         ok: true,
         msg:
@@ -677,9 +880,146 @@ function SentinelDashboardApp() {
     }
   };
 
-  const handleSimulateDetection = (_camId: string, _openIncidentDirectly = false) => {
-    setOpenUploadDialog(true);
+  const handleSimulateDetection = (
+    camId: string,
+    openIncidentDirectly = false,
+    presetClipId?: string
+  ) => {
+    const targetCam =
+      cameras.find((c) => c.camera_id === camId) ||
+      cameras.find((c) => c.status === 'Онлайн') ||
+      cameras[0];
+    const resolvedCamId = targetCam?.camera_id || camId || 'CAM-02';
+    const resolvedLoc = targetCam?.location || 'Гол тавиур';
+    const resolvedName = targetCam?.name || `${resolvedCamId} — ${resolvedLoc}`;
+
+    const seqId =
+      presetClipId && POSELIFT_TEST_CLIPS[presetClipId]
+        ? presetClipId
+        : ALERT_POSELIFT_SEQUENCE_IDS[alerts.length % ALERT_POSELIFT_SEQUENCE_IDS.length];
+    const clipData = POSELIFT_TEST_CLIPS[seqId] || Object.values(POSELIFT_TEST_CLIPS)[0];
+    const scored = scorePoseLiftClipWithModel(clipData);
+
+    const nowStr = formatNowTimestamp();
+    const nextNum = 115 + alerts.length;
+    const clipId = `CLIP-${resolvedCamId.replace(/[^A-Z0-9]/gi, '')}-${nextNum}`;
+    const alertId = `INC-2026-${nextNum}`;
+
+    const newClip: VideoClipItem = {
+      clip_id: clipId,
+      poselift_clip_id: clipData.clipId,
+      camera_id: resolvedCamId,
+      camera_location: resolvedLoc,
+      source_type: targetCam?.status === 'Офлайн' ? 'unavailable' : 'demo_clip',
+      video_url: '',
+      pre_seconds: 5,
+      post_seconds: 5,
+      event_offset_sec: scored.peakOffsetSec,
+      duration_seconds: targetCam?.status === 'Офлайн' ? 0.0 : 13.0,
+      clip_window: `PoseLift Test ${clipData.clipId} · ${nowStr.slice(11)} (-5с / +5с)`,
+      event_timestamp: nowStr,
+    };
+
+    const scorePct = Math.round(scored.peakAiScore * 100);
+    const summaryMn = `${clipData.descMn} (Dec04_1858 NLL ${scored.peakNll.toFixed(
+      2
+    )} · AI ${scorePct}%, ${scored.personCount} хүн)`;
+
+    const newAlert: AlertItem = {
+      alert_id: alertId,
+      timestamp: nowStr,
+      camera_id: resolvedCamId,
+      camera_name: resolvedName,
+      camera_location: resolvedLoc,
+      video_clip_id: clipId,
+      ml_score: scored.peakAiScore,
+      logistic_regression_score: null,
+      random_forest_score: null,
+      risk_level: scored.riskLevel,
+      review_status: 'Шалгах шаардлагатай',
+      is_new: true,
+      movement_summary: summaryMn,
+      movement_features: {
+        orientation_changes_count: scored.torsoTurns,
+        hand_duration_sec: 2.2,
+        sequence_duration_sec: 3.0,
+        body_orientation_changes: `Их бие ${scored.torsoTurns} удаа эргэсэн (Peak NLL ${scored.peakNll.toFixed(3)})`,
+        hand_position_changes: `Гарын харьцангуй хурд ${scored.wristSpeed.toFixed(2)}x · ${scored.personCount} хүний траектор`,
+        movement_sequence: `Өмнө (-5с) → Оргил (${scored.peakOffsetSec.toFixed(1)}с) → Дараа (+5с)`,
+        movement_duration: '13.0 секунд (PoseLift ±5с цонх)',
+      },
+      genai_explanation: summaryMn,
+      employee_notes: '',
+      reviewed_at: '',
+      review_history: [],
+    };
+
+    if (user) {
+      setUserSessionAlerts((prev) => [newAlert, ...prev]);
+      void upsertAlertReviewInDb(
+        user.uid,
+        newAlert,
+        newAlert.review_status,
+        newAlert.employee_notes,
+        newAlert.timestamp
+      ).catch((err) => console.error('Save demo alert error:', err));
+    } else {
+      setBaseAlerts((prev) => [newAlert, ...prev]);
+      setDemoCameras((prev) =>
+        prev.map((c) =>
+          c.camera_id === resolvedCamId
+            ? {
+                ...c,
+                motion_status:
+                  scored.riskLevel === 'Өндөр' ? 'Анхааруулгатай' : 'Хэвийн бус хөдөлгөөн',
+                last_frame_time: nowStr,
+                timeline: [
+                  {
+                    time: nowStr.slice(11),
+                    event: summaryMn,
+                    score: scored.peakAiScore,
+                    risk: scored.riskLevel,
+                  },
+                  ...c.timeline.slice(0, 11),
+                ],
+              }
+            : c
+        )
+      );
+    }
+
+    setVideoClips((prev) => ({ ...prev, [clipId]: newClip }));
+    setSelectedCameraId(resolvedCamId);
+    setSelectedAlertId(alertId);
+
+    if (openIncidentDirectly) {
+      setScrubSec(Math.max(0, Number((scored.peakOffsetSec - 1.5).toFixed(1))));
+      setIsPlayingEvidence(false);
+      setActivePopupAlertId(null);
+      setSeenPopupAlertIds((prev) => (prev.includes(alertId) ? prev : [...prev, alertId]));
+      setCurrentPage('incident_details');
+    } else {
+      setPopupPlayClip(false);
+      setPopupScrubSec(scored.peakOffsetSec);
+      setSeenPopupAlertIds((prev) => (prev.includes(alertId) ? prev : [...prev, alertId]));
+      setActivePopupAlertId(alertId);
+    }
   };
+
+  // Демо горимд хяналтын дэлгэц нээх үед PoseLift сэжигтэй хөдөлгөөн илэрмэгц автоматаар анхааруулга илгээх
+  useEffect(() => {
+    if (user || !isMonitoringView || demoAutoTriggeredRef.current || baseAlerts.length > 0) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      if (demoAutoTriggeredRef.current) return;
+      demoAutoTriggeredRef.current = true;
+      const targetCam = selectedCameraId === 'CAM-02' ? 'CAM-02' : 'CAM-01';
+      const presetClip = targetCam === 'CAM-02' ? '03_0267' : '01_0245';
+      handleSimulateDetection(targetCam, false, presetClip);
+    }, 1600);
+    return () => clearTimeout(timer);
+  }, [user, isMonitoringView, baseAlerts.length, selectedCameraId]);
 
   const handleOpenIncident = (alertId: string, camId?: string) => {
     const targetAlert = alerts.find((a) => a.alert_id === alertId);
@@ -732,39 +1072,6 @@ function SentinelDashboardApp() {
       notes,
     };
 
-    if (dataMode === 'api') {
-      const clean = apiBaseUrl.trim().replace(/\/+$/, '');
-      try {
-        const resp = await fetch(`${clean}/api/alerts/${alertId}/review`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            review_status: status,
-            employee_notes: notes,
-            reviewed_by: user?.displayName || 'Ээлжийн менежер',
-            reviewed_at: reviewedAt,
-          }),
-        });
-        if (!resp.ok) {
-          return {
-            ok: false,
-            msg:
-              lang === 'mn'
-                ? `POST /api/alerts/${alertId}/review HTTP алдаа: ${resp.status}`
-                : `Failed to save review (HTTP ${resp.status})`,
-          };
-        }
-      } catch {
-        return {
-          ok: false,
-          msg:
-            lang === 'mn'
-              ? `Сервертэй холбогдож чадсангүй (${clean}).`
-              : `Could not reach backend at ${clean}.`,
-        };
-      }
-    }
-
     if (user && targetAlert) {
       try {
         await upsertAlertReviewInDb(user.uid, targetAlert, status, notes, reviewedAt);
@@ -797,38 +1104,6 @@ function SentinelDashboardApp() {
           ? `${alertId} шалгалт хадгалагдлаа (${reviewedAt}).`
           : `Saved review for ${alertId} at ${reviewedAt}.`,
     };
-  };
-
-  const handleCheckBackendHealth = async (urlToCheck: string) => {
-    const clean = urlToCheck.trim().replace(/\/+$/, '');
-    try {
-      const resp = await fetch(`${clean}/api/statistics`);
-      if (resp.ok) {
-        setSettingsFeedback({
-          ok: true,
-          msg:
-            lang === 'mn'
-              ? `Серверийн холболт амжилттай (${resp.status})`
-              : `Backend connected (${resp.status} OK)`,
-        });
-      } else {
-        setSettingsFeedback({
-          ok: false,
-          msg:
-            lang === 'mn'
-              ? `HTTP алдаа буцаалаа: ${resp.status}`
-              : `Backend returned HTTP ${resp.status}`,
-        });
-      }
-    } catch {
-      setSettingsFeedback({
-        ok: false,
-        msg:
-          lang === 'mn'
-            ? `Холбогдож чадсангүй: ${clean}/api/statistics хаяг дээр FastAPI сервер ажиллаагүй байна.`
-            : `Connection failed: FastAPI server is unreachable at ${clean}/api/statistics.`,
-      });
-    }
   };
 
   const openPhoneConnect = () => {
@@ -1068,15 +1343,27 @@ function SentinelDashboardApp() {
             phoneLiveConnected={phoneLiveConnected}
             phoneLiveStream={phoneLiveStream}
             phoneLiveFrameUrl={phoneLiveFrameUrl}
+            webcamConnected={webcamConnected}
+            webcamStream={webcamStream}
+            webcamError={webcamError}
+            activeWebcamCameraId={effectiveWebcamCameraId}
+            activeLiveCameraId={activeLiveCamera.connected ? activeLiveCamera.cameraId : null}
             liveAiEnabled={liveAiEnabled}
             liveAiScore={liveAiScore}
             liveAiStatus={liveAiStatus}
             liveAiRisk={liveAiRisk}
             liveAiThreshold={liveAiThreshold}
+            livePoses={livePoses}
+            liveFlaggedIds={liveFlaggedIds}
+            livePersonAiMap={livePersonAiMap}
+            onStartUsbCamera={(camId) => void startWebcamForCamera(camId)}
+            onStopUsbCamera={stopWebcam}
             onToggleLiveAi={() => setLiveAiEnabled((prev) => !prev)}
             onChangeLiveAiThreshold={setLiveAiThreshold}
             onSelectCamera={setSelectedCameraId}
-            onSimulateDetection={(camId) => handleSimulateDetection(camId)}
+            onSimulateDetection={(camId, presetClipId) =>
+              handleSimulateDetection(camId, false, presetClipId)
+            }
             onOpenCameraLarge={(camId) => {
               setSelectedCameraId(camId);
               setCurrentPage('monitoring');
@@ -1125,12 +1412,15 @@ function SentinelDashboardApp() {
         )}
 
         {currentPage === 'reports' && (
-          <div className="mx-auto max-w-[1280px] px-5 sm:px-8 lg:px-12 py-8 space-y-5">
-            <div className="flex flex-wrap justify-between items-end gap-2 pb-4 border-b border-[#d7d3ca] dark:border-[#262523]">
+          <section
+            aria-label={lang === 'mn' ? 'Тайлан ба статистик' : 'Reports & Analytics'}
+            className="mx-auto max-w-[1280px] px-5 sm:px-8 lg:px-12 py-8 space-y-5"
+          >
+            <header className="flex flex-wrap justify-between items-end gap-2 pb-4 border-b border-[#d7d3ca] dark:border-[#262523]">
               <div>
-                <div className="text-xs font-semibold uppercase tracking-[0.14em] text-[#65635e] dark:text-[#8e8c87]">
+                <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#65635e] dark:text-[#8e8c87]">
                   {lang === 'mn' ? 'Статистик ба татаж авах' : 'Analytics & Exports'}
-                </div>
+                </p>
                 <h1 className="mt-1.5 text-2xl sm:text-3xl font-medium tracking-[-0.04em] text-[#161616] dark:text-[#efece6]">
                   {lang === 'mn' ? 'Тайлан ба статистик' : 'Reports & Analytics'}
                 </h1>
@@ -1140,31 +1430,25 @@ function SentinelDashboardApp() {
                   ? 'Огнооны хүрээгээр шүүсэн нэгдсэн статистик, график болон CSV татаж авах'
                   : 'Filter incidents by date range, track trends, and export CSV logs'}
               </span>
-            </div>
-            <ReportsView alerts={alerts} />
-          </div>
+            </header>
+            <ReportsView alerts={!user ? [...alerts, ...demoReportAlerts] : alerts} />
+          </section>
         )}
 
         {currentPage === 'settings' && (
           <SettingsView
             theme={theme}
             isSignedIn={Boolean(user)}
-            dataMode={dataMode}
-            apiBaseUrl={apiBaseUrl}
             cameras={cameras}
+            activeWebcamCameraId={effectiveWebcamCameraId}
+            liveAiThreshold={liveAiThreshold}
             settingsFeedback={settingsFeedback}
             onToggleTheme={toggleTheme}
-            onSelectMockMode={() => {
-              setDataMode('mock');
-              setSettingsFeedback({
-                ok: true,
-                msg: lang === 'mn' ? 'Демо горим идэвхжлээ.' : 'Demo mode enabled.',
-              });
-            }}
-            onSelectApiMode={() => setDataMode('api')}
-            onApiBaseUrlChange={setApiBaseUrl}
-            onCheckHealth={handleCheckBackendHealth}
+            onChangeLiveAiThreshold={setLiveAiThreshold}
+            onStartUsbCamera={(camId) => void startWebcamForCamera(camId)}
+            onStopUsbCamera={stopWebcam}
             onResetDemo={() => {
+              demoAutoTriggeredRef.current = false;
               setDemoCameras(structuredClone(INITIAL_CAMERAS).map(c => ({...c, motion_status: "Демо камер", timeline: []})));
               setBaseAlerts([]);
               setVideoClips({});
@@ -1245,10 +1529,10 @@ function SentinelDashboardApp() {
               <div className="text-base font-bold tracking-[0.14em] uppercase text-[#161616] dark:text-[#efece6]">
                 SENTINEL AI
               </div>
-              <p className="max-w-[38ch] text-xs leading-relaxed text-[#65635e] dark:text-[#8e8c87]">
+              <p className="max-w-[44ch] text-xs leading-relaxed text-[#65635e] dark:text-[#8e8c87]">
                 {lang === 'mn'
-                  ? 'PoseLift өгөгдөлд суурилсан хүний хөдөлгөөний хэв маягийн ухаалаг хяналтын систем.'
-                  : 'AI-powered shoplifting detection and loss-prevention analytics built on PoseLift.'}
+                  ? 'PoseLift өгөгдөлд суурилсан хүний хөдөлгөөний хэв маягт үндэслэн дэлгүүрийн хулгайн сэжигтэй үйлдлийг AI-аар урьдчилан таамаглах систем.'
+                  : 'AI system for predicting suspicious retail shoplifting behavior based on PoseLift human movement patterns.'}
               </p>
             </div>
 

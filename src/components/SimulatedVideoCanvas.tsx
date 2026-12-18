@@ -14,6 +14,7 @@ interface SimulatedVideoCanvasProps {
   scrubSec?: number;
   durationSec?: number;
   mlScore?: number;
+  showCoordinates?: boolean;
   className?: string;
 }
 
@@ -36,11 +37,45 @@ const COCO17_BONES: readonly [number, number][] = [
   [14, 16],
 ];
 
-function getZoneBackdrop(cameraId: string): string {
-  if (cameraId === 'CAM-01') return '/src/assets/images/zone_entrance_arch_1797433661448.jpg';
-  if (cameraId === 'CAM-03') return '/src/assets/images/zone_checkout_desk_1797433660550.jpg';
-  if (cameraId === 'CAM-04') return '/src/assets/images/zone_warehouse_cctv_1797434938150.jpg';
-  return '/src/assets/images/camera_aisle_preview_1797388133578.jpg';
+const CAMERA_BACKGROUNDS = [
+  '/backgrounds/image_bb7d6f7c.png', // 0: Store entrance
+  '/backgrounds/image_b4a5bd82.png', // 1: Main retail aisle
+  '/backgrounds/image_248e8f26.png', // 2: Checkout counter lanes
+  '/backgrounds/image_ae2f7311.png', // 3: High-angle store overview
+  '/backgrounds/image_1cc64545.png', // 4: Grocery canned aisle
+  '/backgrounds/image_6856d3d0.png', // 5: Beverage & snack aisle
+  '/backgrounds/image_d5eb4147.png', // 6: Stationery & toy aisle
+  '/backgrounds/image_03a37ac6.png', // 7: Condiments & bottle shelf
+  '/backgrounds/image_a8e1f43d.png', // 8: Produce & refrigerated section
+] as const;
+
+const CLIP_BACKDROP_MAP: Record<string, string> = {
+  '03_0267': CAMERA_BACKGROUNDS[1],
+  '01_0242': CAMERA_BACKGROUNDS[4],
+  '04_0213': CAMERA_BACKGROUNDS[5],
+  '05_0228': CAMERA_BACKGROUNDS[7],
+  '03_0260': CAMERA_BACKGROUNDS[6],
+  '04_0302': CAMERA_BACKGROUNDS[8],
+  '01_0245': CAMERA_BACKGROUNDS[0],
+  '03_0247': CAMERA_BACKGROUNDS[2],
+  '04_0237': CAMERA_BACKGROUNDS[3],
+  '03_0248': CAMERA_BACKGROUNDS[3],
+  '06_0279': CAMERA_BACKGROUNDS[4],
+};
+
+function getZoneBackdrop(cameraId: string, poseliftClipId?: string): string {
+  if (poseliftClipId && CLIP_BACKDROP_MAP[poseliftClipId]) {
+    return CLIP_BACKDROP_MAP[poseliftClipId];
+  }
+  if (cameraId === 'CAM-01') return CAMERA_BACKGROUNDS[0];
+  if (cameraId === 'CAM-02') return CAMERA_BACKGROUNDS[1];
+  if (cameraId === 'CAM-03') return CAMERA_BACKGROUNDS[2];
+  if (cameraId === 'CAM-04') return CAMERA_BACKGROUNDS[3];
+  let hash = 0;
+  for (let i = 0; i < cameraId.length; i++) {
+    hash = (hash * 31 + cameraId.charCodeAt(i)) >>> 0;
+  }
+  return CAMERA_BACKGROUNDS[hash % CAMERA_BACKGROUNDS.length];
 }
 
 function resolvePoseLiftClip(cameraId: string, poseliftClipId?: string): PoseLiftTestClip {
@@ -60,6 +95,7 @@ export const SimulatedVideoCanvas: React.FC<SimulatedVideoCanvasProps> = ({
   scrubSec = 5.0,
   durationSec = 13.0,
   mlScore = 0.89,
+  showCoordinates = false,
   className = '',
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -73,6 +109,7 @@ export const SimulatedVideoCanvas: React.FC<SimulatedVideoCanvasProps> = ({
     scrubSec,
     durationSec,
     mlScore,
+    showCoordinates,
     cameraId,
     poseliftClipId,
   });
@@ -83,20 +120,20 @@ export const SimulatedVideoCanvas: React.FC<SimulatedVideoCanvasProps> = ({
     scrubSec,
     durationSec,
     mlScore,
+    showCoordinates,
     cameraId,
     poseliftClipId,
   };
 
   useEffect(() => {
     const img = new Image();
-    img.crossOrigin = 'anonymous';
     imgReadyRef.current = false;
     img.onload = () => {
       imgRef.current = img;
       imgReadyRef.current = true;
     };
-    img.src = getZoneBackdrop(cameraId);
-  }, [cameraId]);
+    img.src = getZoneBackdrop(cameraId, poseliftClipId);
+  }, [cameraId, poseliftClipId]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -115,6 +152,7 @@ export const SimulatedVideoCanvas: React.FC<SimulatedVideoCanvasProps> = ({
         scrubSec: curScrub,
         durationSec: dur,
         mlScore: score,
+        showCoordinates: drawJointCoords,
         cameraId: camId,
         poseliftClipId: clipOverrideId,
       } = propsRef.current;
@@ -341,6 +379,28 @@ export const SimulatedVideoCanvas: React.FC<SimulatedVideoCanvasProps> = ({
         ctx.font = '600 10.5px "JetBrains Mono", monospace';
         ctx.fillStyle = primaryTrack && isGtAnomaly ? '#ed5145' : '#a5efd9';
         ctx.fillText(`TRK:${pid} · ${trackPct}%`, bx, Math.max(16, by - 6));
+
+        if ((drawJointCoords || curMode === 'clip') && primaryTrack) {
+          ctx.font = '500 9px "JetBrains Mono", monospace';
+          [
+            { idx: 0, tag: 'N' },
+            { idx: 9, tag: 'LW' },
+            { idx: 10, tag: 'RW' },
+          ].forEach(({ idx, tag }) => {
+            const pt = pts[idx];
+            if (!pt || pt.conf < 0.16) return;
+            const nx = (pt.x / w).toFixed(2);
+            const ny = (pt.y / h).toFixed(2);
+            const label = `${tag}[${nx},${ny}]`;
+            const lw = ctx.measureText(label).width + 6;
+            const lx = Math.min(w - lw - 4, pt.x + 6);
+            const ly = Math.max(12, Math.min(h - 6, pt.y - 4));
+            ctx.fillStyle = 'rgba(4, 5, 3, 0.72)';
+            ctx.fillRect(lx, ly - 9, lw, 11);
+            ctx.fillStyle = idx === 9 || idx === 10 ? '#ebdb78' : '#efece6';
+            ctx.fillText(label, lx + 3, ly - 1);
+          });
+        }
       });
 
       // Top-left PoseLift Test frame & clip identifier

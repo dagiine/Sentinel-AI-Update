@@ -31,6 +31,7 @@ export default defineConfig(() => {
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),
+        '@mediapipe/pose': path.resolve(__dirname, 'src/lib/mediapipePoseShim.ts'),
       },
     },
     server: {

@@ -208,7 +208,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   const heroSectionRef = useRef<HTMLElement | null>(null);
   const heroFrameRef = useRef<HTMLDivElement | null>(null);
   const statementSectionRef = useRef<HTMLElement | null>(null);
-  const chapterRefs = useRef<Record<ChapterKey, HTMLDivElement | null>>({
+  const chapterRefs = useRef<Record<ChapterKey, HTMLElement | null>>({
     detect: null,
     monitor: null,
     review: null,
@@ -497,7 +497,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                     </div>
 
                     <div className="relative z-10 mt-3 grid grid-cols-1 gap-3 lg:grid-cols-12">
-                      <div className="relative aspect-video overflow-hidden rounded-[14px] bg-[#0d0e0c] lg:col-span-8">
+                      <figure className="relative aspect-video overflow-hidden rounded-[14px] bg-[#0d0e0c] lg:col-span-8">
                         <SimulatedVideoCanvas
                           cameraId="CAM-02"
                           poseliftClipId="03_0267"
@@ -511,7 +511,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                           aria-hidden="true"
                           className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-black/25"
                         />
-                        <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between text-[11px] font-mono-tabular text-[#efece6]">
+                        <figcaption className="absolute bottom-3 left-3 right-3 flex items-center justify-between text-[11px] font-mono-tabular text-[#efece6]">
                           <span>
                             {lang === 'en'
                               ? 'CAM-02 · Main Aisle · PoseLift Test (03_0267)'
@@ -520,8 +520,8 @@ export const HomePage: React.FC<HomePageProps> = ({
                           <span className="text-[#ed5145]">
                             {lang === 'en' ? `Confidence: ${liveHeroScore}%` : `AI магадлал: ${liveHeroScore}%`}
                           </span>
-                        </div>
-                      </div>
+                        </figcaption>
+                      </figure>
 
                       <div className="flex flex-col justify-start gap-2.5 lg:col-span-4">
                         {cameras.slice(0, 4).map((cam, idx) => {
@@ -584,7 +584,10 @@ export const HomePage: React.FC<HomePageProps> = ({
       >
         <div className="mx-auto max-w-[1280px] px-5 sm:px-8 lg:px-12">
           {/* Quick Sticky Chapter Rail */}
-          <div className="sticky top-[72px] z-20 -mx-2 px-2 py-3 bg-[#0e0e0d]/92 dark:bg-[#efece6]/92 backdrop-blur-md border-b border-[#262523] dark:border-[#d7d3ca] flex flex-wrap items-center justify-between gap-4">
+          <nav
+            aria-label={lang === 'en' ? 'System workflow stages' : 'Системийн үе шатууд'}
+            className="sticky top-[72px] z-20 -mx-2 px-2 py-3 bg-[#0e0e0d]/92 dark:bg-[#efece6]/92 backdrop-blur-md border-b border-[#262523] dark:border-[#d7d3ca] flex flex-wrap items-center justify-between gap-4"
+          >
             <div className="flex flex-wrap items-center gap-2">
               {chapters.map((c) => {
                 const active = c.key === activeChapter;
@@ -619,7 +622,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                 ? 'Scroll to walk through all 4 stages'
                 : 'Доош гүйлгэж бүх 4 үе шатыг үзнэ үү'}
             </span>
-          </div>
+          </nav>
 
           <div className="mt-10 grid grid-cols-1 items-start gap-12 lg:grid-cols-12">
             {/* Left Scrolling Narrative Beats */}
@@ -627,7 +630,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               {chapters.map((c) => {
                 const isActive = activeChapter === c.key;
                 return (
-                  <motion.div
+                  <motion.article
                     key={c.key}
                     data-chapter={c.key}
                     ref={(el) => {
@@ -666,13 +669,13 @@ export const HomePage: React.FC<HomePageProps> = ({
                       {c.desc}
                     </motion.p>
                     <p className="mt-4 text-xs text-[#8e8c87] dark:text-[#65635e]">{c.footnote}</p>
-                  </motion.div>
+                  </motion.article>
                 );
               })}
             </div>
 
             {/* Right Sticky Interactive Stage */}
-            <div className="lg:col-span-7 lg:sticky lg:top-[152px]">
+            <aside className="lg:col-span-7 lg:sticky lg:top-[152px]">
               <div className="rounded-[26px] border border-[#2c2b28] dark:border-[#d7d3ca] bg-[#161616] dark:bg-[#ffffff] text-[#efece6] dark:text-[#161616] p-5 sm:p-6 shadow-[0_28px_70px_-26px_rgba(0,0,0,0.85)] dark:shadow-[0_24px_65px_-26px_rgba(0,0,0,0.16)] min-h-[420px] flex flex-col justify-between">
                 <div className="flex items-center justify-between border-b border-[#262523] dark:border-[#e7e4de] pb-3 mb-4 text-xs">
                   <span className="font-mono-tabular font-semibold text-[#efece6] dark:text-[#161616]">
@@ -887,7 +890,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                             {liveScore}%
                           </span>
                         </div>
-                        <div className="relative aspect-video overflow-hidden rounded-[16px] bg-[#0d0e0c]">
+                        <figure className="relative aspect-video overflow-hidden rounded-[16px] bg-[#0d0e0c]">
                           <SimulatedVideoCanvas
                             cameraId="CAM-02"
                             poseliftClipId="01_0242"
@@ -903,7 +906,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                             className="pointer-events-none absolute inset-y-0 w-0.5 bg-[#a5efd9]"
                             style={{ left: `${Math.min(96, Math.max(4, (clipSec / 13) * 100))}%` }}
                           />
-                          <div className="absolute bottom-3 left-3 right-3 flex justify-between text-[11px] font-mono-tabular text-[#efece6]">
+                          <figcaption className="absolute bottom-3 left-3 right-3 flex justify-between text-[11px] font-mono-tabular text-[#efece6]">
                             <span>
                               {lang === 'en'
                                 ? 'INC-2026-114 · PoseLift Test (01_0242)'
@@ -922,8 +925,8 @@ export const HomePage: React.FC<HomePageProps> = ({
                                     ? 'After'
                                     : 'Дараах агшин'}
                             </span>
-                          </div>
-                        </div>
+                          </figcaption>
+                        </figure>
                         <div className="flex flex-wrap items-center gap-2.5">
                           <button
                             type="button"
@@ -1061,7 +1064,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                   </motion.div>
                 </AnimatePresence>
               </div>
-            </div>
+            </aside>
           </div>
         </div>
       </section>
@@ -1231,7 +1234,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                 <div className="rounded-[22px] border border-[#3a3834] dark:border-[#3d3b38] bg-gradient-to-b from-[#292825] via-[#171715] to-[#0f0f0d] p-1 shadow-[0_24px_50px_-16px_rgba(0,0,0,0.72)] dark:shadow-[0_18px_40px_-16px_rgba(0,0,0,0.28)]">
                   <div className="rounded-[17px] border border-[#2c2b28] dark:border-[#d7d3ca] bg-[#111110] dark:bg-[#ffffff] text-[#efece6] dark:text-[#161616] p-2 h-[212px] sm:h-[172px] md:h-[188px] lg:h-[164px] xl:h-[198px] flex flex-col justify-between overflow-hidden">
                     <div className="flex items-center justify-between px-0.5 text-[7px] font-mono-tabular opacity-80">
-                      <span>14:22</span>
+                      <time>14:22</time>
                       <span
                         aria-hidden="true"
                         className="h-2.5 w-8 rounded-full bg-[#040503] dark:bg-[#161616] flex items-center justify-end px-0.5"
@@ -1251,7 +1254,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                         </span>
                       </div>
 
-                      <div className="relative aspect-[16/10] overflow-hidden rounded-[7px] bg-[#0d0e0c] border border-current/15">
+                      <figure className="relative aspect-[16/10] overflow-hidden rounded-[7px] bg-[#0d0e0c] border border-current/15">
                         <SimulatedVideoCanvas
                           cameraId="CAM-02"
                           mode="live"
@@ -1264,13 +1267,13 @@ export const HomePage: React.FC<HomePageProps> = ({
                           aria-hidden="true"
                           className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/20"
                         />
-                        <div className="absolute bottom-0.5 left-1 right-1 flex items-center justify-between text-[7px] font-mono-tabular text-[#efece6]">
+                        <figcaption className="absolute bottom-0.5 left-1 right-1 flex items-center justify-between text-[7px] font-mono-tabular text-[#efece6]">
                           <span>CAM-02</span>
                           <span className="text-[#ed5145]">
                             {lang === 'en' ? 'High' : 'Өндөр'}
                           </span>
-                        </div>
-                      </div>
+                        </figcaption>
+                      </figure>
 
                       <div>
                         <div className="text-[8.5px] font-semibold truncate">

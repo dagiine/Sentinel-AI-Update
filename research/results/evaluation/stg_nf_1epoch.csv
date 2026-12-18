@@ -1,2 +1,0 @@
-Model,Epochs,Batch_Size,Device,ROC_AUC,PR_AUC,EER,Last_Batch_Loss,Training_Seconds,Evaluated_Frames
-STG-NF,1,16,CPU,0.6560053442,0.8342042142,0.3878748370,3.1279802322,44,4846

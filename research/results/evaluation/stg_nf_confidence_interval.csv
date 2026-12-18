@@ -1,2 +1,0 @@
-Model,Evaluation,Bootstrap_Unit,Bootstrap_Iterations,ROC_AUC_Mean,CI_95_Lower,CI_95_Upper
-STG-NF,Exported scores,Clip,2000,0.6852697261541426,0.5042272791015766,0.8100767196890661

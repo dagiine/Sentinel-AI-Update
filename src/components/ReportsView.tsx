@@ -164,7 +164,7 @@ export const ReportsView: React.FC<{ alerts: AlertItem[] }> = ({ alerts }) => {
 
   return (
     <div className="space-y-5">
-      <div className="rounded-[20px] border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] p-4 grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
+      <section aria-label={lang === 'en' ? 'Date Filter & Export' : 'Хугацааны шүүлтүүр ба экспорт'} className="rounded-[20px] border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] p-4 grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
         <div>
           <label className="block text-xs font-medium text-[#65635e] dark:text-[#8e8c87] mb-1.5">
             {lang === 'en' ? 'Start date' : 'Эхлэх огноо'}
@@ -200,9 +200,9 @@ export const ReportsView: React.FC<{ alerts: AlertItem[] }> = ({ alerts }) => {
           <Download className="w-4 h-4" />
           {lang === 'en' ? 'Export CSV' : 'CSV тайлан татах'}
         </button>
-      </div>
+      </section>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+      <section aria-label={lang === 'en' ? 'Summary Metrics' : 'Үндсэн үзүүлэлт'} className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
         {[
           {
             label: lang === 'en' ? 'Total Incidents' : 'Нийт анхааруулга',
@@ -225,19 +225,19 @@ export const ReportsView: React.FC<{ alerts: AlertItem[] }> = ({ alerts }) => {
             tone: 'text-[#65635e] dark:text-[#8e8c87]',
           },
         ].map((m) => (
-          <div
+          <article
             key={m.label}
             className="rounded-[20px] border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] px-5 py-4"
           >
-            <div className="text-xs font-medium text-[#65635e] dark:text-[#8e8c87]">{m.label}</div>
-            <div className={`font-mono-tabular text-3xl font-semibold mt-1.5 ${m.tone}`}>{m.val}</div>
-          </div>
+            <h2 className="text-xs font-medium text-[#65635e] dark:text-[#8e8c87]">{m.label}</h2>
+            <p className={`font-mono-tabular text-3xl font-semibold mt-1.5 ${m.tone}`}>{m.val}</p>
+          </article>
         ))}
-      </div>
+      </section>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      <section aria-label={lang === 'en' ? 'Daily and Risk Breakdown' : 'Өдөр ба эрсдэлийн задаргаа'} className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         {/* Daily Chart with Interactive Hover Tooltip */}
-        <div className="lg:col-span-7 rounded-[20px] border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] p-5">
+        <article className="lg:col-span-7 rounded-[20px] border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] p-5">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
             <h3 className="text-sm font-semibold text-[#161616] dark:text-[#efece6]">
               {lang === 'en' ? 'Daily Incident Breakdown' : 'Өдрийн анхааруулгын статистик'}
@@ -277,9 +277,9 @@ export const ReportsView: React.FC<{ alerts: AlertItem[] }> = ({ alerts }) => {
                       isHovered ? 'bg-[#f7f5f0] dark:bg-[#161616]' : ''
                     }`}
                   >
-                    <span className="font-mono-tabular text-[#5e5c57] dark:text-[#bfbcb7] w-24 shrink-0">
+                    <time className="font-mono-tabular text-[#5e5c57] dark:text-[#bfbcb7] w-24 shrink-0">
                       {b.date}
-                    </span>
+                    </time>
                     <div className="flex-1 h-4 bg-[#f7f5f0] dark:bg-[#161616] rounded-full overflow-hidden flex border border-[#e7e4de] dark:border-[#262523]">
                       {b.high > 0 && (
                         <div
@@ -353,9 +353,9 @@ export const ReportsView: React.FC<{ alerts: AlertItem[] }> = ({ alerts }) => {
               })}
             </div>
           )}
-        </div>
+        </article>
 
-        <div className="lg:col-span-5 rounded-[20px] border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] p-5">
+        <article className="lg:col-span-5 rounded-[20px] border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] p-5">
           <h3 className="text-sm font-semibold text-[#161616] dark:text-[#efece6] mb-4">
             {lang === 'en' ? 'Incidents by Risk Level' : 'Эрсдэлийн түвшний тархалт'}
           </h3>
@@ -385,11 +385,11 @@ export const ReportsView: React.FC<{ alerts: AlertItem[] }> = ({ alerts }) => {
               );
             })}
           </div>
-        </div>
-      </div>
+        </article>
+      </section>
 
       {/* Clear Comparative Weekly Trend Bar Chart */}
-      <div className="rounded-[20px] border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] p-5 space-y-4">
+      <section aria-label={lang === 'en' ? '7-Day Incident Trend' : 'Долоо хоногийн чиг хандлага'} className="rounded-[20px] border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] p-5 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h3 className="text-sm font-semibold text-[#161616] dark:text-[#efece6]">
@@ -555,7 +555,7 @@ export const ReportsView: React.FC<{ alerts: AlertItem[] }> = ({ alerts }) => {
             )}
           </>
         )}
-      </div>
+      </section>
     </div>
   );
 };

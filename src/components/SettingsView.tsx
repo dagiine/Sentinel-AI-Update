@@ -1,20 +1,31 @@
 import React from 'react';
-import { Moon, Plus, Smartphone, Sun, Trash2 } from 'lucide-react';
+import {
+  Camera,
+  Cpu,
+  Globe,
+  Moon,
+  Plus,
+  RotateCcw,
+  Sliders,
+  Smartphone,
+  Sun,
+  Trash2,
+  VideoOff,
+} from 'lucide-react';
 import { CameraItem, INITIAL_CAMERAS } from '../data/mockData';
 import { trCameraStatus, trText, useLang } from '../lib/i18n';
 
 interface SettingsViewProps {
   theme: 'dark' | 'light';
   isSignedIn?: boolean;
-  dataMode: 'mock' | 'api';
-  apiBaseUrl: string;
   cameras: CameraItem[];
+  activeWebcamCameraId?: string | null;
+  liveAiThreshold: number;
   settingsFeedback: { ok: boolean; msg: string } | null;
   onToggleTheme: () => void;
-  onSelectMockMode: () => void;
-  onSelectApiMode: () => void;
-  onApiBaseUrlChange: (url: string) => void;
-  onCheckHealth: (url: string) => void;
+  onChangeLiveAiThreshold: (val: number) => void;
+  onStartUsbCamera?: (cameraId: string) => void;
+  onStopUsbCamera?: () => void;
   onResetDemo: () => void;
   onOpenRegister: () => void;
   onOpenPhoneDialog?: () => void;
@@ -31,15 +42,14 @@ interface SettingsViewProps {
 export const SettingsView: React.FC<SettingsViewProps> = ({
   theme,
   isSignedIn = false,
-  dataMode,
-  apiBaseUrl,
   cameras,
+  activeWebcamCameraId = null,
+  liveAiThreshold,
   settingsFeedback,
   onToggleTheme,
-  onSelectMockMode,
-  onSelectApiMode,
-  onApiBaseUrlChange,
-  onCheckHealth,
+  onChangeLiveAiThreshold,
+  onStartUsbCamera,
+  onStopUsbCamera,
   onResetDemo,
   onOpenRegister,
   onOpenPhoneDialog,
@@ -47,217 +57,395 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onUpdateCameraStatus,
   onRequestDeleteCamera,
 }) => {
-  const { lang, toggleLang } = useLang();
+  const { lang, setLang } = useLang();
+
+  const thresholdPct = Math.round(liveAiThreshold * 100);
+  const sensitivityLabel =
+    thresholdPct <= 46
+      ? lang === 'en'
+        ? 'High sensitivity (catches subtle cues)'
+        : 'Өндөр мэдрэмж (жижиг хөдөлгөөнийг ч илрүүлнэ)'
+      : thresholdPct >= 68
+        ? lang === 'en'
+          ? 'Strict (only strong theft gestures)'
+          : 'Нягт шүүлт (зөвхөн тод сэжигтэй үйлдлийг анхааруулна)'
+        : lang === 'en'
+          ? 'Balanced (recommended for retail)'
+          : 'Тэнцвэртэй (дэлгүүрийн хяналтад тохиромжтой)';
 
   return (
     <div className="mx-auto max-w-[1280px] px-5 sm:px-8 lg:px-12 py-8 space-y-5">
-      <div className="flex flex-wrap justify-between items-end gap-2 pb-4 border-b border-[#d7d3ca] dark:border-[#262523]">
+      <header className="flex flex-wrap justify-between items-end gap-2 pb-4 border-b border-[#d7d3ca] dark:border-[#262523]">
         <div>
-          <div className="text-xs font-semibold uppercase tracking-[0.14em] text-[#65635e] dark:text-[#8e8c87]">
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#65635e] dark:text-[#8e8c87]">
             {lang === 'en' ? 'Preferences' : 'Системийн тохиргоо'}
-          </div>
+          </p>
           <h1 className="mt-1.5 text-2xl sm:text-3xl font-medium tracking-[-0.04em] text-[#161616] dark:text-[#efece6]">
             {lang === 'en' ? 'Settings' : 'Тохиргоо'}
           </h1>
         </div>
         <span className="text-xs text-[#65635e] dark:text-[#8e8c87]">
           {lang === 'en'
-            ? 'Theme, language, backend connection, and store cameras'
-            : 'Харагдах горим, API тохиргоо болон камерын удирдлага'}
+            ? 'Appearance, language, AI detection sensitivity, and store cameras'
+            : 'Харагдах байдал, хэл, AI мэдрэгчийн тохиргоо болон камеруудын удирдлага'}
         </span>
-      </div>
+      </header>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <div className="lg:col-span-6 rounded-[20px] border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#e7e4de] dark:border-[#262523]">
-            <span className="text-sm font-semibold text-[#161616] dark:text-[#efece6]">
-              {lang === 'en' ? 'Mode & Backend' : 'Горим болон API тохиргоо'}
-            </span>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={toggleLang}
-                className="inline-flex items-center gap-1 rounded-full border border-[#d7d3ca] dark:border-[#302f2f] bg-[#f7f5f0] dark:bg-[#161616] px-3 py-1 text-[11px] font-bold text-[#161616] dark:text-[#efece6] cursor-pointer"
-              >
-                <span>{lang === 'mn' ? 'EN / MN' : 'MN / EN'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={onToggleTheme}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[#d7d3ca] dark:border-[#302f2f] bg-[#f7f5f0] dark:bg-[#161616] px-3 py-1 text-[11px] font-semibold text-[#161616] dark:text-[#efece6] cursor-pointer"
-              >
-                {theme === 'dark' ? <Sun className="w-3 h-3" /> : <Moon className="w-3 h-3" />}
-                <span>
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <div className="lg:col-span-5 space-y-5">
+          {/* Харагдах байдал ба Хэл */}
+          <section
+            aria-label={lang === 'en' ? 'Appearance & Language' : 'Харагдах байдал ба Хэл'}
+            className="rounded-[20px] border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] p-5 space-y-4"
+          >
+            <div className="pb-2 border-b border-[#e7e4de] dark:border-[#262523]">
+              <h2 className="text-sm font-semibold text-[#161616] dark:text-[#efece6]">
+                {lang === 'en' ? 'Appearance & Language' : 'Харагдах байдал ба Хэл'}
+              </h2>
+              <p className="text-xs text-[#65635e] dark:text-[#8e8c87] mt-0.5">
+                {lang === 'en'
+                  ? 'Personalize interface theme and display language'
+                  : 'Дэлгэцийн өнгө болон системийн хэлийг сонгоно уу'}
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              <div className="text-[11px] font-medium text-[#65635e] dark:text-[#8e8c87]">
+                {lang === 'en' ? 'Color Theme' : 'Дэлгэцийн горим'}
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (theme !== 'light') onToggleTheme();
+                  }}
+                  className={`rounded-[14px] border p-3 text-left transition-colors cursor-pointer flex items-center gap-2.5 ${
+                    theme === 'light'
+                      ? 'border-[#161616] bg-[#f7f5f0] text-[#161616] dark:border-[#efece6]'
+                      : 'border-[#e7e4de] dark:border-[#262523] bg-transparent text-[#65635e] dark:text-[#8e8c87] hover:border-[#8e8c87]'
+                  }`}
+                >
+                  <Sun className="w-4 h-4 shrink-0" />
+                  <div>
+                    <div className="text-xs font-semibold">
+                      {lang === 'en' ? 'Light' : 'Цайвар'}
+                    </div>
+                    <div className="text-[10px] opacity-75">
+                      {lang === 'en' ? 'Daytime contrast' : 'Өдрийн харагдац'}
+                    </div>
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (theme !== 'dark') onToggleTheme();
+                  }}
+                  className={`rounded-[14px] border p-3 text-left transition-colors cursor-pointer flex items-center gap-2.5 ${
+                    theme === 'dark'
+                      ? 'border-[#efece6] bg-[#161616] text-[#efece6]'
+                      : 'border-[#e7e4de] dark:border-[#262523] bg-transparent text-[#65635e] dark:text-[#8e8c87] hover:border-[#8e8c87]'
+                  }`}
+                >
+                  <Moon className="w-4 h-4 shrink-0 text-[#ebdb78]" />
+                  <div>
+                    <div className="text-xs font-semibold">
+                      {lang === 'en' ? 'Dark' : 'Харанхуй'}
+                    </div>
+                    <div className="text-[10px] opacity-75">
+                      {lang === 'en' ? 'Control room' : 'Хяналтын өрөө'}
+                    </div>
+                  </div>
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <div className="text-[11px] font-medium text-[#65635e] dark:text-[#8e8c87] flex items-center gap-1.5">
+                <Globe className="w-3.5 h-3.5" />
+                <span>{lang === 'en' ? 'Language' : 'Системийн хэл'}</span>
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setLang('mn')}
+                  className={`rounded-[14px] border px-3.5 py-2.5 text-xs font-semibold transition-colors cursor-pointer ${
+                    lang === 'mn'
+                      ? 'border-[#161616] dark:border-[#efece6] bg-[#f7f5f0] dark:bg-[#161616] text-[#161616] dark:text-[#efece6]'
+                      : 'border-[#e7e4de] dark:border-[#262523] text-[#65635e] dark:text-[#8e8c87] hover:border-[#8e8c87]'
+                  }`}
+                >
+                  Монгол (MN)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLang('en')}
+                  className={`rounded-[14px] border px-3.5 py-2.5 text-xs font-semibold transition-colors cursor-pointer ${
+                    lang === 'en'
+                      ? 'border-[#161616] dark:border-[#efece6] bg-[#f7f5f0] dark:bg-[#161616] text-[#161616] dark:text-[#efece6]'
+                      : 'border-[#e7e4de] dark:border-[#262523] text-[#65635e] dark:text-[#8e8c87] hover:border-[#8e8c87]'
+                  }`}
+                >
+                  English (EN)
+                </button>
+              </div>
+            </div>
+          </section>
+
+          {/* AI шинжилгээний мэдрэмж */}
+          <section
+            aria-label={lang === 'en' ? 'AI Detection Sensitivity' : 'AI илрүүлэлтийн мэдрэмж'}
+            className="rounded-[20px] border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] p-5 space-y-4"
+          >
+            <div className="flex items-start justify-between gap-3 pb-2 border-b border-[#e7e4de] dark:border-[#262523]">
+              <div>
+                <h2 className="text-sm font-semibold text-[#161616] dark:text-[#efece6] flex items-center gap-1.5">
+                  <Sliders className="w-4 h-4" />
+                  <span>
+                    {lang === 'en' ? 'AI Alert Sensitivity' : 'AI анхааруулгын мэдрэмж'}
+                  </span>
+                </h2>
+                <p className="text-xs text-[#65635e] dark:text-[#8e8c87] mt-0.5">
                   {lang === 'en'
-                    ? theme === 'dark'
-                      ? 'Light Mode'
-                      : 'Dark Mode'
-                    : theme === 'dark'
-                      ? 'Цайвар горим'
-                      : 'Харанхуй горим'}
-                </span>
-              </button>
+                    ? 'Adjust how easily live cameras flag suspicious actions'
+                    : 'Шууд камераас сэжигтэй үйлдэл илрүүлэх босгыг тохируулах'}
+                </p>
+              </div>
+              <span className="font-mono-tabular text-xs font-semibold text-[#161616] dark:text-[#a5efd9]">
+                {thresholdPct}%
+              </span>
             </div>
-          </div>
 
-          <div className="space-y-2 text-xs text-[#5e5c57] dark:text-[#bfbcb7]">
-            <label className="flex items-center gap-2.5 cursor-pointer">
+            <div className="space-y-2">
               <input
-                type="radio"
-                checked={dataMode === 'mock'}
-                onChange={onSelectMockMode}
-                className="accent-[#161616] dark:accent-[#efece6]"
+                type="range"
+                min={0.35}
+                max={0.85}
+                step={0.02}
+                value={liveAiThreshold}
+                onChange={(e) => onChangeLiveAiThreshold(Number(e.target.value))}
+                aria-label={lang === 'en' ? 'Alert sensitivity threshold' : 'Анхааруулгын босго'}
+                className="w-full accent-[#161616] dark:accent-[#a5efd9] cursor-pointer"
               />
-              <span>
-                {lang === 'en' ? 'Demo Mode (Sample Footage)' : 'Демо горим (Жишээ өгөгдөл)'}
-              </span>
-            </label>
-            <label className="flex items-center gap-2.5 cursor-pointer">
-              <input
-                type="radio"
-                checked={dataMode === 'api'}
-                onChange={onSelectApiMode}
-                className="accent-[#161616] dark:accent-[#efece6]"
-              />
-              <span>
-                {lang === 'en' ? 'Live Backend Mode (API)' : 'FastAPI Backend горим (API)'}
-              </span>
-            </label>
-          </div>
-          <div>
-            <label className="block text-[11px] font-medium text-[#65635e] dark:text-[#8e8c87] mb-1.5">
-              {lang === 'en' ? 'Backend URL (API_BASE_URL)' : 'API хаяг (API_BASE_URL)'}
-            </label>
-            <input
-              type="text"
-              value={apiBaseUrl}
-              onChange={(e) => onApiBaseUrlChange(e.target.value)}
-              className="w-full px-3 py-2 text-xs border border-[#d7d3ca] dark:border-[#302f2f] rounded-[12px] bg-[#f7f5f0] dark:bg-[#161616] text-[#161616] dark:text-[#efece6] font-mono-tabular"
-            />
-          </div>
-          <div className="flex flex-wrap gap-2.5">
-            <button
-              type="button"
-              onClick={() => onCheckHealth(apiBaseUrl)}
-              className="rounded-full bg-[#161616] text-[#efece6] dark:bg-[#efece6] dark:text-[#161616] hover:opacity-90 px-4 py-2 text-xs font-semibold transition-opacity cursor-pointer"
-            >
-              {lang === 'en' ? 'Test Connection' : 'Холболт шалгах'}
-            </button>
-            <button
-              type="button"
-              onClick={onResetDemo}
-              className="rounded-full border border-[#d7d3ca] dark:border-[#302f2f] bg-[#f7f5f0] dark:bg-[#161616] hover:border-[#8e8c87] px-4 py-2 text-xs font-semibold text-[#161616] dark:text-[#efece6] transition-colors cursor-pointer"
-            >
-              {lang === 'en' ? 'Reset Demo Data' : 'Демо өгөгдөл сэргээх'}
-            </button>
-          </div>
-          {settingsFeedback && (
-            <div
-              className={`rounded-[12px] px-3.5 py-2.5 text-xs border ${
-                settingsFeedback.ok
-                  ? 'bg-[#237a4b]/10 border-[#237a4b]/30 text-[#237a4b] dark:bg-[#5fb477]/10 dark:border-[#5fb477]/35 dark:text-[#5fb477]'
-                  : 'bg-[#ba3d2c]/10 border-[#ba3d2c]/30 text-[#ba3d2c] dark:bg-[#ed5145]/10 dark:border-[#ed5145]/35 dark:text-[#ed5145]'
-              }`}
-            >
-              {settingsFeedback.msg}
+              <div className="flex justify-between text-[10px] text-[#65635e] dark:text-[#8e8c87]">
+                <span>{lang === 'en' ? 'More sensitive (35%)' : 'Илүү мэдрэг (35%)'}</span>
+                <span>{lang === 'en' ? 'Stricter (85%)' : 'Нягт шүүлт (85%)'}</span>
+              </div>
+              <p className="rounded-[12px] bg-[#f7f5f0] dark:bg-[#161616] border border-[#e7e4de] dark:border-[#262523] px-3 py-2 text-[11px] text-[#5e5c57] dark:text-[#bfbcb7]">
+                {sensitivityLabel}
+              </p>
             </div>
+
+            <div className="flex items-start gap-2 text-[11px] text-[#65635e] dark:text-[#8e8c87] pt-1">
+              <Cpu className="w-3.5 h-3.5 shrink-0 mt-0.5 text-[#237a4b] dark:text-[#5fb477]" />
+              <span>
+                {lang === 'en'
+                  ? 'Pose tracking & STG-NF (Dec04_1858) run directly in your browser—no external API setup required.'
+                  : 'MoveNet + STG-NF (Dec04_1858) шинжилгээ хөтөч дээр шууд ажилладаг тул нэмэлт сервер/API тохируулах шаардлагагүй.'}
+              </span>
+            </div>
+          </section>
+
+          {!isSignedIn && (
+            <section
+              aria-label={lang === 'en' ? 'Demo Data' : 'Демо өгөгдөл'}
+              className="rounded-[20px] border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] p-5 space-y-3"
+            >
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-sm font-semibold text-[#161616] dark:text-[#efece6]">
+                    {lang === 'en' ? 'Demo Workspace' : 'Демо өгөгдөл'}
+                  </h2>
+                  <p className="text-xs text-[#65635e] dark:text-[#8e8c87] mt-0.5">
+                    {lang === 'en'
+                      ? 'Restore default sample cameras and alerts'
+                      : 'Туршилтын камер ба анхааруулгыг анхны төлөвт оруулах'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={onResetDemo}
+                  className="rounded-full border border-[#d7d3ca] dark:border-[#302f2f] bg-[#f7f5f0] dark:bg-[#161616] hover:border-[#8e8c87] px-3.5 py-2 text-xs font-semibold text-[#161616] dark:text-[#efece6] inline-flex items-center gap-1.5 transition-colors shrink-0 cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>{lang === 'en' ? 'Reset Demo' : 'Сэргээх'}</span>
+                </button>
+              </div>
+              {settingsFeedback && (
+                <div
+                  className={`rounded-[12px] px-3.5 py-2 text-xs border ${
+                    settingsFeedback.ok
+                      ? 'bg-[#237a4b]/10 border-[#237a4b]/30 text-[#237a4b] dark:bg-[#5fb477]/10 dark:border-[#5fb477]/35 dark:text-[#5fb477]'
+                      : 'bg-[#ba3d2c]/10 border-[#ba3d2c]/30 text-[#ba3d2c] dark:bg-[#ed5145]/10 dark:border-[#ed5145]/35 dark:text-[#ed5145]'
+                  }`}
+                >
+                  {settingsFeedback.msg}
+                </div>
+              )}
+            </section>
           )}
         </div>
 
-        <div className="lg:col-span-6 rounded-[20px] border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#e7e4de] dark:border-[#262523]">
-            <span className="text-sm font-semibold text-[#161616] dark:text-[#efece6]">
-              {lang === 'en' ? 'Connected Cameras' : 'Камерын тохиргоо'}
-            </span>
-            <div className="flex items-center gap-2">
+        {/* Камеруудын удирдлага */}
+        <section
+          aria-label={lang === 'en' ? 'Connected Cameras' : 'Бүртгэлтэй камерууд'}
+          className="lg:col-span-7 rounded-[20px] border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] p-5 space-y-4"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#e7e4de] dark:border-[#262523]">
+            <div>
+              <h2 className="text-sm font-semibold text-[#161616] dark:text-[#efece6]">
+                {lang === 'en' ? 'Store Cameras' : 'Бүртгэлтэй камерууд'}
+              </h2>
+              <p className="text-xs text-[#65635e] dark:text-[#8e8c87] mt-0.5">
+                {lang === 'en'
+                  ? 'Add RTSP, phone, or computer cameras and manage zone names'
+                  : 'Камер бүртгэх, байршил засах болон онлайн/офлайн төлөвийг удирдах'}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
               {isSignedIn && onOpenPhoneDialog && (
                 <button
                   type="button"
                   onClick={onOpenPhoneDialog}
-                  className="rounded-full border border-[#d7d3ca] dark:border-[#302f2f] bg-[#f7f5f0] dark:bg-[#161616] hover:border-[#8e8c87] text-[#161616] dark:text-[#efece6] px-3 py-1 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                  className="rounded-full border border-[#d7d3ca] dark:border-[#302f2f] bg-[#f7f5f0] dark:bg-[#161616] hover:border-[#8e8c87] text-[#161616] dark:text-[#efece6] px-3.5 py-1.5 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                 >
-                  <Smartphone className="w-3 h-3" />
-                  <span>{lang === 'en' ? 'Pair Phone Camera' : 'Утасны камер холбох'}</span>
+                  <Smartphone className="w-3.5 h-3.5" />
+                  <span>{lang === 'en' ? 'Pair Phone' : 'Утасны камер'}</span>
                 </button>
               )}
-              {isSignedIn && (
-                <button
-                  type="button"
-                  onClick={onOpenRegister}
-                  className="rounded-full bg-[#161616] text-[#efece6] dark:bg-[#efece6] dark:text-[#161616] px-3 py-1 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
-                >
-                  <Plus className="w-3 h-3" />
-                  <span>{lang === 'en' ? 'Add' : 'Нэмэх'}</span>
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={onOpenRegister}
+                className="rounded-full bg-[#161616] text-[#efece6] dark:bg-[#efece6] dark:text-[#161616] px-3.5 py-1.5 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>{lang === 'en' ? 'Add Camera' : 'Камер бүртгэх'}</span>
+              </button>
             </div>
           </div>
+
           <div className="space-y-3">
             {cameras.length === 0 ? (
-              <div className="rounded-[14px] border border-dashed border-[#d7d3ca] dark:border-[#302f2f] bg-[#f7f5f0] dark:bg-[#161616] px-4 py-6 text-center text-xs text-[#65635e] dark:text-[#8e8c87]">
-                {isSignedIn
-                  ? lang === 'en'
-                    ? 'No cameras connected yet. Click "Add" to connect one.'
-                    : 'Одоогоор бүртгэсэн камер алга. «Нэмэх» товчоор камер бүртгэнэ үү.'
-                  : lang === 'en'
-                    ? 'Sign in to manage store cameras.'
-                    : 'Камер бүртгэхийн тулд эхлээд нэвтэрнэ үү.'}
+              <div className="rounded-[16px] border border-dashed border-[#d7d3ca] dark:border-[#302f2f] bg-[#f7f5f0] dark:bg-[#161616] px-4 py-8 text-center text-xs text-[#65635e] dark:text-[#8e8c87] space-y-2">
+                <div>
+                  {lang === 'en'
+                    ? 'No cameras registered yet. Click "Add Camera" to connect an RTSP or computer camera.'
+                    : 'Одоогоор бүртгэсэн камер алга. «Камер бүртгэх» товчоор камер нэмнэ үү.'}
+                </div>
               </div>
             ) : (
-              cameras.map((cam) => (
-                <div
-                  key={cam.docId || cam.camera_id}
-                  className="grid grid-cols-12 gap-2 items-center text-xs"
-                >
-                  <span className="col-span-3 font-mono-tabular font-semibold text-[#161616] dark:text-[#efece6] truncate">
-                    {cam.camera_id}
-                  </span>
-                  <input
-                    type="text"
-                    value={trText(cam.location, lang)}
-                    onChange={(e) => onUpdateCameraLocation(cam, e.target.value)}
-                    className="col-span-5 px-2.5 py-1.5 border border-[#d7d3ca] dark:border-[#302f2f] rounded-[10px] bg-[#f7f5f0] dark:bg-[#161616] text-[#161616] dark:text-[#efece6]"
-                  />
-                  <select
-                    value={cam.status}
-                    onChange={(e) =>
-                      onUpdateCameraStatus(cam, e.target.value as 'Онлайн' | 'Офлайн')
-                    }
-                    className="col-span-3 px-2 py-1.5 border border-[#d7d3ca] dark:border-[#302f2f] rounded-[10px] bg-[#f7f5f0] dark:bg-[#161616] text-[#161616] dark:text-[#efece6]"
+              cameras.map((cam) => {
+                const isUsb = cam.sourceType === 'usb';
+                const isUsbActive = cam.camera_id === activeWebcamCameraId;
+                const canDelete =
+                  (cam.isRegistered && cam.docId) ||
+                  !INITIAL_CAMERAS.some((base) => base.camera_id === cam.camera_id);
+                const sourceText =
+                  cam.sourceType === 'usb'
+                    ? lang === 'en'
+                      ? 'Computer Camera (USB)'
+                      : 'Компьютерийн камер (USB)'
+                    : cam.sourceType === 'webrtc'
+                      ? lang === 'en'
+                        ? 'Phone (WebRTC)'
+                        : 'Утасны камер'
+                      : 'IP / RTSP';
+
+                return (
+                  <div
+                    key={cam.docId || cam.camera_id}
+                    className="rounded-[16px] border border-[#e7e4de] dark:border-[#262523] bg-[#f7f5f0]/70 dark:bg-[#161616]/80 p-3.5 space-y-2.5 text-xs"
                   >
-                    <option value="Онлайн">{trCameraStatus('Онлайн', lang)}</option>
-                    <option value="Офлайн">{trCameraStatus('Офлайн', lang)}</option>
-                  </select>
-                  <div className="col-span-1 flex justify-end">
-                    {cam.isRegistered && cam.docId ? (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onRequestDeleteCamera('registered', cam.camera_id, cam.docId!, cam.name)
-                        }
-                        aria-label={lang === 'en' ? `Delete ${cam.camera_id}` : `${cam.camera_id} устгах`}
-                        className="p-1.5 rounded-full text-[#65635e] hover:text-[#ba3d2c] dark:text-[#8e8c87] dark:hover:text-[#ed5145] cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    ) : !INITIAL_CAMERAS.some((base) => base.camera_id === cam.camera_id) ? (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onRequestDeleteCamera('demo', cam.camera_id, undefined, cam.name)
-                        }
-                        aria-label={lang === 'en' ? `Delete ${cam.camera_id}` : `${cam.camera_id} устгах`}
-                        className="p-1.5 rounded-full text-[#65635e] hover:text-[#ba3d2c] dark:text-[#8e8c87] dark:hover:text-[#ed5145] cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    ) : null}
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono-tabular font-semibold text-[#161616] dark:text-[#efece6]">
+                          {cam.camera_id}
+                        </span>
+                        <span className="text-[11px] text-[#65635e] dark:text-[#8e8c87]">
+                          · {sourceText}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        {isUsb && cam.status === 'Онлайн' && (
+                          isUsbActive && onStopUsbCamera ? (
+                            <button
+                              type="button"
+                              onClick={onStopUsbCamera}
+                              className="inline-flex items-center gap-1 rounded-full border border-[#ba3d2c]/40 bg-[#ba3d2c]/10 dark:border-[#ed5145]/40 dark:bg-[#ed5145]/15 px-2.5 py-1 text-[11px] font-semibold text-[#ba3d2c] dark:text-[#ed5145] cursor-pointer"
+                            >
+                              <VideoOff className="w-3 h-3" />
+                              <span>{lang === 'en' ? 'Stop' : 'Зогсоох'}</span>
+                            </button>
+                          ) : onStartUsbCamera ? (
+                            <button
+                              type="button"
+                              onClick={() => onStartUsbCamera(cam.camera_id)}
+                              className="inline-flex items-center gap-1 rounded-full border border-[#237a4b]/40 bg-[#237a4b]/10 dark:border-[#5fb477]/40 dark:bg-[#5fb477]/15 px-2.5 py-1 text-[11px] font-semibold text-[#237a4b] dark:text-[#5fb477] cursor-pointer"
+                            >
+                              <Camera className="w-3 h-3" />
+                              <span>{lang === 'en' ? 'Start' : 'Асаах'}</span>
+                            </button>
+                          ) : null
+                        )}
+                        {canDelete && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              cam.isRegistered && cam.docId
+                                ? onRequestDeleteCamera(
+                                    'registered',
+                                    cam.camera_id,
+                                    cam.docId,
+                                    cam.name
+                                  )
+                                : onRequestDeleteCamera('demo', cam.camera_id, undefined, cam.name)
+                            }
+                            aria-label={
+                              lang === 'en'
+                                ? `Delete ${cam.camera_id}`
+                                : `${cam.camera_id} устгах`
+                            }
+                            className="p-1.5 rounded-full text-[#65635e] hover:text-[#ba3d2c] dark:text-[#8e8c87] dark:hover:text-[#ed5145] cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                      <div className="sm:col-span-8">
+                        <label className="block text-[10px] text-[#65635e] dark:text-[#8e8c87] mb-1">
+                          {lang === 'en' ? 'Zone / Location' : 'Байршил / Бүс'}
+                        </label>
+                        <input
+                          type="text"
+                          value={trText(cam.location, lang)}
+                          onChange={(e) => onUpdateCameraLocation(cam, e.target.value)}
+                          className="w-full px-3 py-1.5 border border-[#d7d3ca] dark:border-[#302f2f] rounded-[10px] bg-[#ffffff] dark:bg-[#111110] text-[#161616] dark:text-[#efece6]"
+                        />
+                      </div>
+                      <div className="sm:col-span-4">
+                        <label className="block text-[10px] text-[#65635e] dark:text-[#8e8c87] mb-1">
+                          {lang === 'en' ? 'Status' : 'Төлөв'}
+                        </label>
+                        <select
+                          value={cam.status}
+                          onChange={(e) =>
+                            onUpdateCameraStatus(cam, e.target.value as 'Онлайн' | 'Офлайн')
+                          }
+                          className="w-full px-2.5 py-1.5 border border-[#d7d3ca] dark:border-[#302f2f] rounded-[10px] bg-[#ffffff] dark:bg-[#111110] text-[#161616] dark:text-[#efece6]"
+                        >
+                          <option value="Онлайн">{trCameraStatus('Онлайн', lang)}</option>
+                          <option value="Офлайн">{trCameraStatus('Офлайн', lang)}</option>
+                        </select>
+                      </div>
+                    </div>
                   </div>
-                </div>
-              ))
+                );
+              })
             )}
           </div>
-        </div>
+        </section>
       </div>
     </div>
   );

@@ -1,3 +1,0 @@
-split,nan_x,nan_y,nan_confidence,nan_total,affected_record,all_nan,invalid_confidence
-test,0,0,2550,2550,150,0,0
-train,0,0,35683,35683,2099,0,17

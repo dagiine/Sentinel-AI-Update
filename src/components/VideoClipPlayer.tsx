@@ -140,9 +140,13 @@ export const VideoClipPlayer: React.FC<VideoClipPlayerProps> = ({
           <span className="flex items-center gap-2 truncate">
             <span>{camLabel}</span>
             <span className="text-[11px] font-mono-tabular text-[#65635e] dark:text-[#a5efd9]">
-              {lang === 'en'
-                ? `Phone clip (${frames.length} frames)`
-                : `Утасны шууд бичлэг (${frames.length} кадр)`}
+              {alert.camera_id === 'CAM-MOBILE'
+                ? lang === 'en'
+                  ? `Phone clip (${frames.length} frames)`
+                  : `Утасны шууд бичлэг (${frames.length} кадр)`
+                : lang === 'en'
+                  ? `Live camera clip (${frames.length} frames)`
+                  : `Шууд камерын бичлэг (${frames.length} кадр)`}
             </span>
           </span>
           <span className="text-[11px] font-mono-tabular text-[#65635e] dark:text-[#8e8c87] shrink-0">

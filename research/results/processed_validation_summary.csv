@@ -1,3 +1,0 @@
-split,json_files,missing_files,extra_files,person_frame_records,changed_xy_records,nonfinite_xy,nonfinite_confidence,invalid_confidence,incorrect_confidence,sorting_errors,track_id_mismatches,frame_id_mismatches,remaining_frame_gaps
-train,104,0,0,79632,0,0,0,0,0,0,0,0,7994
-test,47,0,0,4620,0,0,0,0,0,0,0,0,124
