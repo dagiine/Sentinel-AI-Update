@@ -132,6 +132,40 @@ async function startServer() {
     });
   });
 
+  // 2.5. Сонголттой Python FastAPI proxy (/api/python/* -> PYTHON_BACKEND_URL)
+  // Локал орчинд `uvicorn backend.server:app --port 8000` ажиллаж байгаа үед ижил домэйноос дуудаж болно.
+  const pythonBackendBase = (process.env.PYTHON_BACKEND_URL || 'http://127.0.0.1:8000').replace(
+    /\/+$/,
+    ''
+  );
+  app.use('/api/python', async (req, res) => {
+    const safePath = req.url.startsWith('/') ? req.url : `/${req.url}`;
+    if (safePath.includes('..') || /^\/+https?:/i.test(safePath)) {
+      res.status(400).json({ error: 'Invalid proxy path.' });
+      return;
+    }
+    try {
+      const targetUrl = `${pythonBackendBase}${safePath}`;
+      const method = req.method.toUpperCase();
+      const hasBody = method !== 'GET' && method !== 'HEAD';
+      const upstream = await fetch(targetUrl, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: hasBody ? JSON.stringify(req.body ?? {}) : undefined,
+      });
+      const text = await upstream.text();
+      res.status(upstream.status);
+      const ct = upstream.headers.get('content-type');
+      if (ct) res.setHeader('Content-Type', ct);
+      res.send(text);
+    } catch {
+      res.status(503).json({
+        error: 'Python backend ажиллаагүй байна.',
+        hint: 'uvicorn backend.server:app --reload --port 8000',
+      });
+    }
+  });
+
   // 3. WebSocket Signaling сервер (/ws/signal)
   // Утас (phone:join) болон компьютер (viewer:join)-ийг 6 оронтой кодоор холбож,
   // WebRTC SDP/ICE болон video:frame дүрсийг дамжуулна.
