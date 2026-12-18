@@ -143,8 +143,8 @@ export const AlertManagementView: React.FC<AlertManagementViewProps> = ({
             className="w-full px-3 py-2 text-xs border border-[#d7d3ca] dark:border-[#302f2f] rounded-[12px] bg-[#f7f5f0] dark:bg-[#161616] text-[#161616] dark:text-[#efece6]"
           >
             <option value="Бүх камер">{lang === 'en' ? 'All Cameras' : 'Бүх камер'}</option>
-            {cameras.map((c) => (
-              <option key={c.camera_id} value={c.camera_id}>
+            {cameras.map((c, idx) => (
+              <option key={c.docId || `${c.camera_id}-${idx}`} value={c.camera_id}>
                 {trText(c.name, lang)}
               </option>
             ))}
@@ -240,7 +240,7 @@ export const AlertManagementView: React.FC<AlertManagementViewProps> = ({
                       <td className="py-3 px-4">
                         <RiskBadge risk={a.risk_level} />
                       </td>
-                      <td className="py-3 px-4 max-w-xs text-[#5e5c57] dark:text-[#bfbcb7]">
+                      <td className="py-3 px-4 max-w-sm text-[13px] font-medium leading-snug text-[#161616] dark:text-[#efece6]">
                         {trText(a.movement_summary, lang)}
                       </td>
                       <td className="py-3 px-4">

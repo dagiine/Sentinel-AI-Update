@@ -1,3 +1,5 @@
+import type { TrackedPoseFrame } from '../lib/poseEstimatorBrowser';
+
 export type RiskLevel = 'Өндөр' | 'Дунд' | 'Бага';
 export type ReviewStatus = 'Шалгах шаардлагатай' | 'Баталгаажсан' | 'Буруу анхааруулга';
 type ClipSourceType = 'cctv_clip' | 'demo_clip' | 'unavailable';
@@ -49,6 +51,10 @@ export interface VideoClipItem {
   duration_seconds: number;
   clip_window: string;
   event_timestamp: string;
+  frame_poses?: Record<number, TrackedPoseFrame[]>;
+  sample_fps?: number;
+  flagged_person_ids?: string[];
+  person_ai_pct_map?: Record<string, number>;
 }
 
 interface MovementFeatures {

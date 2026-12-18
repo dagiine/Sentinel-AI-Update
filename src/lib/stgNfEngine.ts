@@ -85,21 +85,22 @@ export function nllToAiProbability(
       ? Math.max(0, nll - baselineNll)
       : 0;
 
-  // Dec04_1858 produces ~1.72-2.06 on calm PoseLift walking, while cross-camera frontal/webcam clips
-  // typically show anomaly transitions via kinematics + relative NLL spikes.
+  // Dec04_1858 produces ~1.72-2.20 on calm PoseLift/webcam frames.
+  // Keep calm/normal posture around 12-34%, and raise sharply only on true multi-cue anomalies + NLL spikes.
   const z =
-    (nll - 2.22) * 2.6 +
-    Math.min(1.85, nllSpike * 2.6) +
-    Math.min(0.85, motionIntensity * 1.25) +
-    Math.min(3.15, shopliftBoost * 3.15);
+    (nll - 2.48) * 2.4 -
+    0.5 +
+    Math.min(1.4, nllSpike * 2.15) +
+    Math.min(0.45, motionIntensity * 0.7) +
+    Math.min(3.1, shopliftBoost * 2.65);
 
   const sig = 1 / (1 + Math.exp(-z));
   return Math.max(0.04, Math.min(0.99, Number(sig.toFixed(4))));
 }
 
 export function aiProbToRiskLevel(aiProb: number, nll?: number): RiskLevel {
-  if (aiProb >= 0.70 || (typeof nll === 'number' && nll >= 2.52)) return 'Өндөр';
-  if (aiProb >= 0.48 || (typeof nll === 'number' && nll >= 2.26)) return 'Дунд';
+  if (aiProb >= 0.70 || (typeof nll === 'number' && nll >= 2.55)) return 'Өндөр';
+  if (aiProb >= 0.52 || (typeof nll === 'number' && nll >= 2.32)) return 'Дунд';
   return 'Бага';
 }
 
@@ -380,17 +381,17 @@ export function computeWindowKinematics(
     const lh = f[11];
     const rh = f[12];
 
-    const hasShoulders = ls[2] > 0.14 && rs[2] > 0.14;
-    const hasHips = lh[2] > 0.14 && rh[2] > 0.14;
+    const hasShoulders = ls[2] > 0.28 && rs[2] > 0.28;
+    const hasHips = lh[2] > 0.28 && rh[2] > 0.28;
 
     const shoCx = hasShoulders ? 0.5 * (ls[0] + rs[0]) : nose[0];
     const shoCy = hasShoulders ? 0.5 * (ls[1] + rs[1]) : nose[1] + 0.08;
     const shoulderW = hasShoulders ? Math.hypot(rs[0] - ls[0], rs[1] - ls[1]) : 0.1;
     const hipCx = hasHips ? 0.5 * (lh[0] + rh[0]) : shoCx;
-    const hipCy = hasHips ? 0.5 * (lh[1] + rh[1]) : shoCy + Math.max(0.18, shoulderW * 1.15);
+    const hipCy = hasHips ? 0.5 * (lh[1] + rh[1]) : shoCy + Math.max(0.22, shoulderW * 1.35);
 
     const torsoH = Math.abs(hipCy - shoCy);
-    if (hasShoulders && hasHips && torsoH > 0.02) {
+    if (hasShoulders && hasHips && torsoH > 0.03) {
       torsoHeights.push(torsoH);
     }
     if (hasShoulders) {
@@ -398,21 +399,23 @@ export function computeWindowKinematics(
     }
 
     // Body reference scale resists side-view shoulder foreshortening
-    const bodyRef = Math.max(0.04, shoulderW, torsoH * 0.65);
+    const bodyRef = Math.max(0.05, shoulderW, torsoH * 0.65);
 
     const dir = rs[0] - ls[0];
-    if (hasShoulders) {
-      if (t > 0 && ((prevDir > 0.015 && dir < -0.015) || (prevDir < -0.015 && dir > 0.015))) {
+    if (hasShoulders && shoulderW > 0.04) {
+      if (t > 0 && ((prevDir > 0.035 && dir < -0.035) || (prevDir < -0.035 && dir > 0.035))) {
         torsoTurns += 1;
       }
-      prevDir = dir;
+      if (Math.abs(dir) > 0.03) {
+        prevDir = dir;
+      }
     }
 
-    // Head scanning (looking left & right)
-    if (nose[2] > 0.15 && hasShoulders) {
+    // Head scanning (pronounced looking left & right)
+    if (nose[2] > 0.28 && hasShoulders) {
       const nOff = (nose[0] - shoCx) / bodyRef;
       noseOffsets.push(nOff);
-      const sign = nOff > 0.11 ? 1 : nOff < -0.11 ? -1 : 0;
+      const sign = nOff > 0.22 ? 1 : nOff < -0.22 ? -1 : 0;
       if (sign !== 0) {
         if (prevNoseOffsetSign !== 0 && sign !== prevNoseOffsetSign) {
           headScans += 1;
@@ -425,19 +428,19 @@ export function computeWindowKinematics(
     const torsoCx = shoCx * 0.45 + hipCx * 0.55;
     const torsoCy = shoCy * 0.42 + hipCy * 0.58;
 
-    if (lw[2] > 0.14) {
+    if (lw[2] > 0.28) {
       const dTorso = Math.hypot(lw[0] - torsoCx, lw[1] - torsoCy) / bodyRef;
       const dHip = Math.hypot(lw[0] - hipCx, lw[1] - hipCy) / bodyRef;
       lTorsoDists.push({ t, dist: dTorso, hipDist: dHip });
-      if (dTorso > 1.15 || lw[1] < shoCy + torsoH * 0.12) {
+      if (dTorso > 1.32 || lw[1] < shoCy - 0.02) {
         elevatedReachFrames += 1;
       }
     }
-    if (rw[2] > 0.14) {
+    if (rw[2] > 0.28) {
       const dTorso = Math.hypot(rw[0] - torsoCx, rw[1] - torsoCy) / bodyRef;
       const dHip = Math.hypot(rw[0] - hipCx, rw[1] - hipCy) / bodyRef;
       rTorsoDists.push({ t, dist: dTorso, hipDist: dHip });
-      if (dTorso > 1.15 || rw[1] < shoCy + torsoH * 0.12) {
+      if (dTorso > 1.32 || rw[1] < shoCy - 0.02) {
         elevatedReachFrames += 1;
       }
     }
@@ -447,10 +450,10 @@ export function computeWindowKinematics(
       const lwDist = Math.hypot(lw[0] - prev[9][0], lw[1] - prev[9][1]);
       const rwDist = Math.hypot(rw[0] - prev[10][0], rw[1] - prev[10][1]);
       let stepW = 0;
-      if (lw[2] > 0.14 && prev[9][2] > 0.14) {
+      if (lw[2] > 0.28 && prev[9][2] > 0.28) {
         stepW = Math.max(stepW, lwDist / bodyRef);
       }
-      if (rw[2] > 0.14 && prev[10][2] > 0.14) {
+      if (rw[2] > 0.28 && prev[10][2] > 0.28) {
         stepW = Math.max(stepW, rwDist / bodyRef);
       }
       if (stepW > 0) {
@@ -461,7 +464,7 @@ export function computeWindowKinematics(
 
       const pHipCx = 0.5 * (prev[11][0] + prev[12][0]);
       const pHipCy = 0.5 * (prev[11][1] + prev[12][1]);
-      if (hasHips && prev[11][2] > 0.14 && prev[12][2] > 0.14) {
+      if (hasHips && prev[11][2] > 0.28 && prev[12][2] > 0.28) {
         totalBodyDist += Math.hypot(hipCx - pHipCx, hipCy - pHipCy) / bodyRef;
       }
     }
@@ -479,24 +482,32 @@ export function computeWindowKinematics(
   }
 
   const evalArmConcealment = (pts: { t: number; dist: number; hipDist: number }[]) => {
-    if (pts.length < 4) return { reach: 0, conceal: 0 };
+    if (pts.length < 6) return { reach: 0, conceal: 0 };
     const maxReach = Math.max(...pts.map((p) => p.dist));
-    const minTuck = Math.min(...pts.map((p) => Math.min(p.dist, p.hipDist)));
+    const minTuck = Math.min(...pts.map((p) => p.dist));
     const swingDelta = maxReach - minTuck;
-    // Detect transition where extended reach (dist >= 0.85) is followed by tight torso/hip tuck (<= 0.72)
+    // Require genuine outward reach (dist >= 1.20) followed by deliberate retraction toward torso/pocket (drop >= 0.58)
     let orderedConceal = 0;
     for (let i = 0; i < pts.length; i++) {
-      if (pts[i].dist >= 0.85) {
+      if (pts[i].dist >= 1.2) {
+        let tuckHoldCount = 0;
+        let maxDrop = 0;
         for (let j = i + 1; j < pts.length; j++) {
-          const tuck = Math.min(pts[j].dist, pts[j].hipDist);
-          if (tuck <= 0.72) {
-            orderedConceal = Math.max(orderedConceal, (pts[i].dist - tuck) * 1.05);
+          const dropTorso = pts[i].dist - pts[j].dist;
+          const dropHip = pts[i].hipDist - pts[j].hipDist;
+          const bestDrop = Math.max(dropTorso, dropHip);
+          if ((pts[j].dist <= 0.68 || pts[j].hipDist <= 0.58) && bestDrop >= 0.58) {
+            tuckHoldCount += 1;
+            maxDrop = Math.max(maxDrop, bestDrop);
           }
+        }
+        if (tuckHoldCount >= 2 && maxDrop >= 0.58) {
+          orderedConceal = Math.max(orderedConceal, (maxDrop - 0.38) * 1.15);
         }
       }
     }
-    const tuckBonus = minTuck < 0.5 && maxReach > 0.8 ? 0.38 : 0;
-    const rawConceal = Math.max(orderedConceal, swingDelta > 0.45 ? swingDelta * 0.75 : 0) + tuckBonus;
+    const swingSignal = maxReach >= 1.2 && swingDelta > 0.72 ? (swingDelta - 0.58) * 0.65 : 0;
+    const rawConceal = Math.max(orderedConceal, swingSignal);
     return {
       reach: maxReach,
       conceal: Math.min(1, Math.max(0, rawConceal)),
@@ -509,27 +520,28 @@ export function computeWindowKinematics(
   const concealmentScore = Math.min(1, Math.max(leftArm.conceal, rightArm.conceal));
 
   const noseSpan =
-    noseOffsets.length >= 4 ? Math.max(...noseOffsets) - Math.min(...noseOffsets) : 0;
+    noseOffsets.length >= 6 ? Math.max(...noseOffsets) - Math.min(...noseOffsets) : 0;
+  const effectiveScans = headScans >= 2 || (headScans >= 1 && torsoTurns >= 1) ? headScans : 0;
   const headScanScore = Math.min(
     1,
-    headScans * 0.38 + (noseSpan > 0.34 ? (noseSpan - 0.28) * 0.85 : 0) + torsoTurns * 0.28
+    effectiveScans * 0.35 + (noseSpan > 0.55 ? (noseSpan - 0.5) * 0.85 : 0) + torsoTurns * 0.25
   );
 
   let crouchScore = 0;
-  if (torsoHeights.length >= 6) {
+  if (torsoHeights.length >= 8) {
     const maxH = Math.max(...torsoHeights);
     const minH = Math.min(...torsoHeights);
-    if (maxH > 0.04) {
+    if (maxH > 0.06) {
       const compression = (maxH - minH) / maxH;
-      if (compression > 0.14) {
-        crouchScore = Math.min(1, (compression - 0.12) * 2.3);
+      if (compression > 0.24) {
+        crouchScore = Math.min(1, (compression - 0.22) * 2.2);
       }
     }
   }
-  if (shoulderYs.length >= 6) {
+  if (shoulderYs.length >= 8) {
     const dropY = Math.max(...shoulderYs) - Math.min(...shoulderYs);
-    if (dropY > 0.12) {
-      crouchScore = Math.max(crouchScore, Math.min(1, (dropY - 0.1) * 2.6));
+    if (dropY > 0.18) {
+      crouchScore = Math.max(crouchScore, Math.min(1, (dropY - 0.16) * 2.4));
     }
   }
 
@@ -538,25 +550,25 @@ export function computeWindowKinematics(
     (wristSpeed * 0.5 + peakWristSpeed * 0.3 + bodySpeed * 0.2 + torsoTurns * 0.12).toFixed(4)
   );
 
-  const reachSignal = reachExtension > 1.1 || elevatedReachFrames >= 5 ? 0.38 : 0;
-  const burstSignal = peakWristSpeed > 0.18 ? Math.min(0.68, (peakWristSpeed - 0.14) * 1.8) : 0;
+  const reachSignal = reachExtension > 1.25 || elevatedReachFrames >= 6 ? 0.38 : 0;
+  const burstSignal = peakWristSpeed > 0.28 ? Math.min(0.65, (peakWristSpeed - 0.24) * 1.65) : 0;
   const shopliftingScore = Number(
     Math.min(
       1.35,
-      concealmentScore * 0.78 +
-        headScanScore * 0.44 +
-        crouchScore * 0.4 +
+      concealmentScore * 0.85 +
+        headScanScore * 0.45 +
+        crouchScore * 0.42 +
         reachSignal * 0.42 +
-        burstSignal * 0.48
+        burstSignal * 0.45
     ).toFixed(4)
   );
 
   const signals: ShopliftingSignal[] = [];
-  if (concealmentScore >= 0.36) signals.push('concealment');
-  if (reachExtension >= 1.1 || elevatedReachFrames >= 5) signals.push('shelf_reach');
-  if (headScanScore >= 0.32 || torsoTurns >= 1) signals.push('look_around');
-  if (crouchScore >= 0.24) signals.push('crouch');
-  if (peakWristSpeed >= 0.19 || wristSpeed >= 0.14) signals.push('abrupt_motion');
+  if (concealmentScore >= 0.4) signals.push('concealment');
+  if (reachExtension >= 1.25 || elevatedReachFrames >= 6) signals.push('shelf_reach');
+  if (headScanScore >= 0.38 || torsoTurns >= 1) signals.push('look_around');
+  if (crouchScore >= 0.28) signals.push('crouch');
+  if (peakWristSpeed >= 0.28 || wristSpeed >= 0.2) signals.push('abrupt_motion');
 
   return {
     motionIntensity,

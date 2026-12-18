@@ -215,21 +215,29 @@ export const MobileCameraPage: React.FC<MobileCameraPageProps> = ({ initialCode 
     setErrorMsg(null);
     setValidatingCode(true);
     try {
-      const resp = await fetch(getSignalHttpUrl(`/api/pairing/status?code=${cleanCode}`));
-      if (!resp.ok) {
-        setValidatingCode(false);
-        setErrorMsg(
-          lang === 'en'
-            ? "Couldn't verify the 6-digit pairing code."
-            : '6 оронтой холболтын кодыг шалгахад алдаа гарлаа.'
-        );
-        return;
+      let statusData: { exists?: boolean; hasViewer?: boolean } | null = null;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const resp = await fetch(getSignalHttpUrl(`/api/pairing/status?code=${cleanCode}`));
+        if (!resp.ok) {
+          setValidatingCode(false);
+          setErrorMsg(
+            lang === 'en'
+              ? "Couldn't verify the 6-digit pairing code."
+              : '6 оронтой холболтын кодыг шалгахад алдаа гарлаа.'
+          );
+          return;
+        }
+        statusData = (await resp.json()) as {
+          exists?: boolean;
+          hasViewer?: boolean;
+        };
+        if (statusData.exists) break;
+        if (attempt === 0) {
+          await new Promise((r) => window.setTimeout(r, 450));
+        }
       }
-      const statusData = (await resp.json()) as {
-        exists?: boolean;
-        hasViewer?: boolean;
-      };
-      if (!statusData.exists || !statusData.hasViewer) {
+
+      if (!statusData?.exists) {
         setValidatingCode(false);
         setErrorMsg(
           lang === 'en'

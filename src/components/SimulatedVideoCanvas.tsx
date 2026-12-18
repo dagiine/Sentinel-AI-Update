@@ -195,7 +195,7 @@ export const SimulatedVideoCanvas: React.FC<SimulatedVideoCanvasProps> = ({
       const frameIdA = clip.frames[idxA];
       const frameIdB = clip.frames[idxB];
       const isGtAnomaly = (clip.gt[idxA] ?? 0) > 0;
-      const inAnomalyWindow = isGtAnomaly && (curMode === 'clip' || alertActive || clip.anomalyCount > 0);
+      const inAnomalyWindow = isGtAnomaly && (curMode === 'clip' || alertActive);
 
       // Draw store CCTV zone backdrop with subtle optical stabilization drift
       ctx.save();
@@ -359,25 +359,25 @@ export const SimulatedVideoCanvas: React.FC<SimulatedVideoCanvasProps> = ({
           ctx.stroke();
         }
 
-        // Draw PoseLift joints (wrists highlight coral red when GT anomaly is active)
+        // Draw PoseLift joints (wrists highlight coral red when anomaly alert is active)
         pts.forEach((pt, jIdx) => {
           if (pt.conf < 0.14) return;
           ctx.beginPath();
           ctx.arc(pt.x, pt.y, jIdx === 0 ? 4.8 : jIdx === 9 || jIdx === 10 ? 3.5 : 2.6, 0, Math.PI * 2);
           ctx.fillStyle =
-            (jIdx === 9 || jIdx === 10) && isGtAnomaly && primaryTrack ? '#ed5145' : '#efece6';
+            (jIdx === 9 || jIdx === 10) && inAnomalyWindow && primaryTrack ? '#ed5145' : '#efece6';
           ctx.fill();
         });
 
         const trackPct =
-          primaryTrack && isGtAnomaly
+          primaryTrack && inAnomalyWindow
             ? Math.round(Math.max(0.76, score) * 100)
             : clip.anomalyCount === 0
               ? 21
               : Math.max(22, Math.round(score * 32));
 
         ctx.font = '600 10.5px "JetBrains Mono", monospace';
-        ctx.fillStyle = primaryTrack && isGtAnomaly ? '#ed5145' : '#a5efd9';
+        ctx.fillStyle = primaryTrack && inAnomalyWindow ? '#ed5145' : '#a5efd9';
         ctx.fillText(`TRK:${pid} · ${trackPct}%`, bx, Math.max(16, by - 6));
 
         if ((drawJointCoords || curMode === 'clip') && primaryTrack) {
@@ -417,7 +417,7 @@ export const SimulatedVideoCanvas: React.FC<SimulatedVideoCanvasProps> = ({
       if (Math.floor(elapsed * 2) % 2 === 0 || curMode === 'clip') {
         ctx.beginPath();
         ctx.arc(w - 18, 17, 3.5, 0, Math.PI * 2);
-        ctx.fillStyle = isGtAnomaly ? '#ed5145' : '#5fb477';
+        ctx.fillStyle = inAnomalyWindow ? '#ed5145' : '#5fb477';
         ctx.fill();
       }
 

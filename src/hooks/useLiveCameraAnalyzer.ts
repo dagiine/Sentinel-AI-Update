@@ -41,7 +41,7 @@ export function useLiveCameraAnalyzer({
   onAppendClipFrame,
 }: Options) {
   const [aiEnabled, setAiEnabled] = useState(true);
-  const [threshold, setThreshold] = useState(0.55);
+  const [threshold, setThreshold] = useState(0.68);
   const [liveScore, setLiveScore] = useState<number | null>(null);
   const [liveNll, setLiveNll] = useState<number | null>(null);
   const [liveStatus, setLiveStatus] = useState('Шинжилгээ идэвхгүй');
@@ -104,10 +104,11 @@ export function useLiveCameraAnalyzer({
       void hiddenVideo.play().catch(() => undefined);
     }
 
-    // Rolling buffers per person ID (up to 24 frames), grace miss counter, baseline NLL, and annotated snapshots
+    // Rolling buffers per person ID (up to 24 frames), grace miss counter, baseline NLL, and consecutive alert hits
     const personBuffers = new Map<string, [number, number, number][][]>();
     const personMissed = new Map<string, number>();
     const personNllHistory = new Map<string, number[]>();
+    const personConsecutiveHits = new Map<string, number>();
     const snapshotRing: string[] = [];
     let activeClipId: string | null = null;
     let activeClipAppendLeft = 0;
@@ -214,8 +215,8 @@ export function useLiveCameraAnalyzer({
             personBuffers.set(person.person_id, buf);
             personMissed.set(person.person_id, 0);
 
-            if (buf.length >= 10) {
-              // Pad briefly during the first ~1.5s warmup, then run full 24-frame rolling window
+            if (buf.length >= 16) {
+              // Pad briefly during the first ~2s warmup, then run full 24-frame rolling window
               const win24 =
                 buf.length === STG_NF_SEQ_LEN
                   ? buf
@@ -225,7 +226,7 @@ export function useLiveCameraAnalyzer({
                 const nll = scoreStgNfPreprocessed(prep);
                 const hist = personNllHistory.get(person.person_id) || [];
                 const baselineNll =
-                  hist.length >= 4
+                  hist.length >= 6
                     ? [...hist].sort((a, b) => a - b)[Math.floor(hist.length * 0.2)]
                     : undefined;
                 hist.push(nll);
@@ -236,8 +237,17 @@ export function useLiveCameraAnalyzer({
                 const aiProb = nllToAiProbability(nll, kin, baselineNll);
                 const aiPct = Math.round(aiProb * 100);
                 nextAiMap[person.person_id] = aiPct;
-                if (aiProb >= thresholdRef.current) {
-                  nextFlagged.push(person.person_id);
+                const qualifies =
+                  aiProb >= thresholdRef.current &&
+                  (kin.signals.length > 0 || aiProb >= Math.max(thresholdRef.current, 0.78));
+                if (qualifies) {
+                  const nextHits = (personConsecutiveHits.get(person.person_id) || 0) + 1;
+                  personConsecutiveHits.set(person.person_id, nextHits);
+                  if (nextHits >= 2) {
+                    nextFlagged.push(person.person_id);
+                  }
+                } else {
+                  personConsecutiveHits.set(person.person_id, 0);
                 }
 
                 if (bestNll === null || aiProb > bestAi) {
@@ -293,7 +303,8 @@ export function useLiveCameraAnalyzer({
             );
 
             const nowMs = Date.now();
-            if (bestAi >= thresholdRef.current && nowMs - lastAlertAt > 8000) {
+            const hits = personConsecutiveHits.get(bestPersonId) || 0;
+            if (bestAi >= thresholdRef.current && hits >= 2 && nowMs - lastAlertAt > 10000) {
               lastAlertAt = nowMs;
               alertSeq += 1;
               const nowStr = formatNowTimestamp();
@@ -362,7 +373,7 @@ export function useLiveCameraAnalyzer({
           } else if (tracked.length > 0) {
             const maxBuf = Math.max(...Array.from(personBuffers.values()).map((b) => b.length), 0);
             setLiveStatus(
-              `${tracked.length} хүн илэрлээ · дараалал ${maxBuf}/10 кадр`
+              `${tracked.length} хүн илэрлээ · дараалал ${maxBuf}/16 кадр`
             );
           } else {
             setLiveStatus('Хүн илрээгүй — шууд дүрс хянаж байна');

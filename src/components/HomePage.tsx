@@ -528,7 +528,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                           const isOnline = cam.status === 'Онлайн';
                           return (
                             <motion.button
-                              key={cam.camera_id}
+                              key={cam.docId || `${cam.camera_id}-${idx}`}
                               type="button"
                               initial={{ opacity: 0, x: 18 }}
                               animate={{ opacity: 1, x: 0 }}
@@ -838,11 +838,11 @@ export const HomePage: React.FC<HomePageProps> = ({
                           )}
                         </div>
                         <div className="grid grid-cols-2 gap-3">
-                          {cameras.slice(0, 4).map((cam) => {
+                          {cameras.slice(0, 4).map((cam, idx) => {
                             const isOnline = cam.status === 'Онлайн';
                             return (
                               <motion.button
-                                key={cam.camera_id}
+                                key={cam.docId || `${cam.camera_id}-${idx}`}
                                 type="button"
                                 whileHover={{ y: -2 }}
                                 onClick={() => onSelectCameraAndOpen(cam.camera_id)}

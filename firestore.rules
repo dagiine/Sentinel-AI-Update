@@ -221,7 +221,10 @@ service cloud.firestore {
     }
 
     match /alerts/{alertDocId} {
-      allow get: if isValidId(alertDocId) && isOwner(existing().ownerUid);
+      allow get: if isValidId(alertDocId) && (
+        (resource == null && isSignedIn() && alertDocId.matches('^' + request.auth.uid[0:12] + '_.*'))
+        || (resource != null && isOwner(existing().ownerUid))
+      );
       allow list: if isSignedIn() && existing().ownerUid == request.auth.uid;
       allow create: if isValidId(alertDocId)
         && isSignedIn()

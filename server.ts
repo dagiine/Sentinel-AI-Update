@@ -195,13 +195,20 @@ async function startServer() {
         return;
       }
 
+      if (type === 'viewer:ping' && role === 'viewer' && code && rooms.has(code)) {
+        const room = rooms.get(code)!;
+        room.createdAt = Date.now();
+        safeSend(ws, { type: 'viewer:pong', code });
+        return;
+      }
+
       if (type === 'phone:join') {
         if (!code) {
           safeSend(ws, { type: 'phone:rejected', message: '6 оронтой код буруу байна.' });
           return;
         }
         const room = rooms.get(code);
-        if (!room || room.viewers.size === 0) {
+        if (!room) {
           safeSend(ws, {
             type: 'phone:rejected',
             code,
@@ -281,9 +288,6 @@ async function startServer() {
         }
       } else if (role === 'viewer') {
         room.viewers.delete(ws);
-        if (room.viewers.size === 0 && !room.phoneConnected) {
-          rooms.delete(joinedCode);
-        }
       }
     });
   });

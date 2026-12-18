@@ -554,10 +554,16 @@ function SentinelDashboardApp() {
 
   const demoReportAlerts = useMemo(() => createDemoReportAlerts(), []);
 
-  const suggestedCameraId = useMemo(
-    () => `CAM-${String(cameras.length + 1).padStart(2, '0')}`,
-    [cameras.length]
-  );
+  const suggestedCameraId = useMemo(() => {
+    const usedNums = new Set<number>();
+    cameras.forEach((c) => {
+      const m = /^CAM-(\d+)$/i.exec(c.camera_id);
+      if (m) usedNums.add(Number(m[1]));
+    });
+    let next = 1;
+    while (usedNums.has(next)) next += 1;
+    return `CAM-${String(next).padStart(2, '0')}`;
+  }, [cameras]);
 
   // Dark/Light горимыг HTML class болон localStorage-д хадгалах
   useEffect(() => {
@@ -901,7 +907,11 @@ function SentinelDashboardApp() {
     const scored = scorePoseLiftClipWithModel(clipData);
 
     const nowStr = formatNowTimestamp();
-    const nextNum = 115 + alerts.length;
+    const maxNum = alerts.reduce((mx, a) => {
+      const m = /^INC-\d{4}-(\d+)$/i.exec(a.alert_id);
+      return m ? Math.max(mx, Number(m[1])) : mx;
+    }, 114);
+    const nextNum = maxNum + 1;
     const clipId = `CLIP-${resolvedCamId.replace(/[^A-Z0-9]/gi, '')}-${nextNum}`;
     const alertId = `INC-2026-${nextNum}`;
 

@@ -66,30 +66,34 @@ export const AlertPopupModal: React.FC<AlertPopupModalProps> = ({
           </div>
         </div>
 
-        <div className="bg-[#f7f5f0] dark:bg-[#161616] border border-[#e7e4de] dark:border-[#262523] rounded-[14px] p-3 text-xs text-[#5e5c57] dark:text-[#bfbcb7] space-y-1 leading-snug">
-          <div>
-            <strong className="text-[#161616] dark:text-[#efece6]">
-              {lang === 'en' ? 'Camera:' : 'Камер:'}
-            </strong>{' '}
-            {trText(alert.camera_name || `${alert.camera_id} — ${alert.camera_location}`, lang)}
+        <div className="bg-[#f7f5f0] dark:bg-[#161616] border border-[#e7e4de] dark:border-[#262523] rounded-[14px] p-3.5 text-xs text-[#5e5c57] dark:text-[#bfbcb7] space-y-2 leading-snug">
+          <div className="space-y-1">
+            <div>
+              <strong className="text-[#161616] dark:text-[#efece6]">
+                {lang === 'en' ? 'Camera:' : 'Камер:'}
+              </strong>{' '}
+              {trText(alert.camera_name || `${alert.camera_id} — ${alert.camera_location}`, lang)}
+            </div>
+            <div>
+              <strong className="text-[#161616] dark:text-[#efece6]">
+                {lang === 'en' ? 'Flagged at:' : 'Илэрсэн цаг:'}
+              </strong>{' '}
+              <span className="font-mono-tabular">{alert.timestamp}</span> ·{' '}
+              <strong className="text-[#161616] dark:text-[#efece6]">
+                {lang === 'en' ? 'Confidence:' : 'AI үнэлгээ:'}
+              </strong>{' '}
+              <strong className="font-mono-tabular text-[#ba3d2c] dark:text-[#ed5145]">
+                {Math.round(alert.ml_score * 100)}%
+              </strong>
+            </div>
           </div>
-          <div>
-            <strong className="text-[#161616] dark:text-[#efece6]">
-              {lang === 'en' ? 'Flagged at:' : 'Илэрсэн цаг:'}
-            </strong>{' '}
-            <span className="font-mono-tabular">{alert.timestamp}</span> ·{' '}
-            <strong className="text-[#161616] dark:text-[#efece6]">
-              {lang === 'en' ? 'Confidence:' : 'AI үнэлгээ:'}
-            </strong>{' '}
-            <strong className="font-mono-tabular text-[#ba3d2c] dark:text-[#ed5145]">
-              {Math.round(alert.ml_score * 100)}%
-            </strong>
-          </div>
-          <div>
-            <strong className="text-[#161616] dark:text-[#efece6]">
-              {lang === 'en' ? 'Details:' : 'Тайлбар:'}
-            </strong>{' '}
-            {trText(alert.movement_summary, lang)}
+          <div className="pt-2 border-t border-[#e7e4de] dark:border-[#262523]">
+            <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#65635e] dark:text-[#8e8c87] mb-1">
+              {lang === 'en' ? 'Summary' : 'Товч тайлбар'}
+            </div>
+            <p className="text-sm sm:text-[15px] font-medium leading-relaxed text-[#161616] dark:text-[#efece6]">
+              {trText(alert.movement_summary, lang)}
+            </p>
           </div>
         </div>
 

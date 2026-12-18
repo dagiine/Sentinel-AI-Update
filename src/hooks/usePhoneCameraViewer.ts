@@ -38,22 +38,14 @@ export function usePhoneCameraViewer({
     return `${cleanBase}/?mobile=1&code=${phonePairingCode}`;
   }, [phonePublicOrigin, phonePairingCode]);
 
-  // Шинэ 6 оронтой холболтын код үүсгэж серверт өрөө нээх
-  const generatePairingCode = async () => {
-    const previousCode = phonePairingCode;
-    const nextCode = String(Math.floor(100000 + Math.random() * 900000));
-    setPhonePairingCode(nextCode);
-    setPhoneLiveConnected(false);
-    setPhoneLiveStream(null);
-    setPhoneLiveFrameUrl(null);
-    setPhonePairingNote(null);
-
+  // Сервер дээр одоогийн 6 оронтой кодын өрөөг заавал үүсгэх (анхны холболт болон цонх нээх үед)
+  const ensureServerRoom = async (code: string, previousCode?: string) => {
     try {
       await fetch(getSignalHttpUrl('/api/pairing/create'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          code: nextCode,
+          code,
           previousCode,
           cameraId: 'CAM-MOBILE',
           label: phoneCamLabel.trim() || 'Утасны камер',
@@ -64,11 +56,25 @@ export function usePhoneCameraViewer({
     }
   };
 
+  // Шинэ 6 оронтой холболтын код үүсгэж серверт өрөө нээх
+  const generatePairingCode = async () => {
+    const previousCode = phonePairingCode;
+    const nextCode = String(Math.floor(100000 + Math.random() * 900000));
+    setPhonePairingCode(nextCode);
+    setPhoneLiveConnected(false);
+    setPhoneLiveStream(null);
+    setPhoneLiveFrameUrl(null);
+    setPhonePairingNote(null);
+
+    await ensureServerRoom(nextCode, previousCode);
+  };
+
   // Төлөв шалгах товч дарахад серверээс утас холбогдсон эсэхийг асуух
   const checkPairingStatus = async () => {
     try {
       const response = await fetch(getSignalHttpUrl(`/api/pairing/status?code=${phonePairingCode}`));
       const data = (await response.json()) as {
+        exists?: boolean;
         phoneConnected?: boolean;
         deviceName?: string;
       };
@@ -77,6 +83,9 @@ export function usePhoneCameraViewer({
         if (data.deviceName) setPhoneDeviceName(data.deviceName);
         setPhonePairingNote('Утас амжилттай холбогдсон байна.');
       } else {
+        if (!data.exists) {
+          await ensureServerRoom(phonePairingCode);
+        }
         setPhonePairingNote(
           'Утас хараахан холбогдоогүй байна. Утсаараа QR кодыг уншуулж «Камер асааж дамжуулах» дарна уу.'
         );
@@ -86,15 +95,34 @@ export function usePhoneCameraViewer({
     }
   };
 
+  // Цонх нээгдэх бүрд одоогийн 6 оронтой код сервер дээр идэвхтэй байгаа эсэхийг баталгаажуулах
+  useEffect(() => {
+    if (!openPhoneDialog) return;
+    void ensureServerRoom(phonePairingCode);
+    const activeWs = viewerWsRef.current;
+    if (activeWs && activeWs.readyState === WebSocket.OPEN) {
+      activeWs.send(
+        JSON.stringify({
+          type: 'viewer:join',
+          code: phonePairingCode,
+          cameraId: 'CAM-MOBILE',
+          label: phoneCamLabel.trim() || 'Утасны камер',
+        })
+      );
+    }
+  }, [openPhoneDialog, phonePairingCode, phoneCamLabel]);
+
   // Веб хяналтын самбар нээлттэй байх хугацаанд 6 оронтой кодын өрөөг серверт идэвхтэй байлгана
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    void openPhoneDialog;
 
-    const ws = new WebSocket(getSignalWsUrl());
-    viewerWsRef.current = ws;
+    let disposed = false;
+    let reconnectTimer: number | null = null;
+    let pingTimer: number | null = null;
 
-    const setupPeerConnection = () => {
+    void ensureServerRoom(phonePairingCode);
+
+    const setupPeerConnection = (ws: WebSocket) => {
       if (viewerPcRef.current) {
         try {
           viewerPcRef.current.close();
@@ -130,86 +158,128 @@ export function usePhoneCameraViewer({
       return pc;
     };
 
-    ws.onopen = () => {
-      ws.send(
-        JSON.stringify({
-          type: 'viewer:join',
-          code: phonePairingCode,
-          cameraId: 'CAM-MOBILE',
-          label: phoneCamLabel.trim() || 'Утасны камер',
-        })
-      );
-    };
+    const connectWs = () => {
+      if (disposed) return;
 
-    ws.onmessage = async (event) => {
-      let msg: Record<string, unknown>;
-      try {
-        msg = JSON.parse(String(event.data)) as Record<string, unknown>;
-      } catch {
-        return;
-      }
+      const ws = new WebSocket(getSignalWsUrl());
+      viewerWsRef.current = ws;
 
-      if (msg.type === 'room:state' || msg.type === 'phone:connected') {
-        const connected = msg.type === 'phone:connected' || Boolean(msg.phoneConnected);
-        if (connected) {
-          setPhoneLiveConnected(true);
-          if (typeof msg.deviceName === 'string' && msg.deviceName) {
-            setPhoneDeviceName(msg.deviceName);
-          }
-          onPhoneConnectedRef.current('CAM-MOBILE');
+      ws.onopen = () => {
+        if (disposed) {
+          ws.close();
+          return;
         }
-      } else if (msg.type === 'phone:disconnected') {
-        setPhoneLiveConnected(false);
-        setPhoneLiveStream(null);
-        setPhoneLiveFrameUrl(null);
-        if (viewerPcRef.current) {
-          try {
-            viewerPcRef.current.close();
-          } catch {
-            // Алдааг алгасах
-          }
-          viewerPcRef.current = null;
-        }
-      } else if (msg.type === 'video:frame' && typeof msg.frame === 'string') {
-        setPhoneLiveConnected(true);
-        setPhoneLiveFrameUrl(msg.frame);
-      } else if (msg.type === 'webrtc:offer' && msg.sdp) {
-        const pc = setupPeerConnection();
-        try {
-          await pc.setRemoteDescription(
-            new RTCSessionDescription(msg.sdp as RTCSessionDescriptionInit)
-          );
-          const answer = await pc.createAnswer();
-          await pc.setLocalDescription(answer);
+        ws.send(
+          JSON.stringify({
+            type: 'viewer:join',
+            code: phonePairingCode,
+            cameraId: 'CAM-MOBILE',
+            label: phoneCamLabel.trim() || 'Утасны камер',
+          })
+        );
+        if (pingTimer !== null) window.clearInterval(pingTimer);
+        pingTimer = window.setInterval(() => {
           if (ws.readyState === WebSocket.OPEN) {
-            ws.send(
-              JSON.stringify({
-                type: 'webrtc:answer',
-                code: phonePairingCode,
-                sdp: answer,
-              })
-            );
+            ws.send(JSON.stringify({ type: 'viewer:ping', code: phonePairingCode }));
           }
-        } catch {
-          // WebRTC амжилтгүй бол JPEG кадр дамжуулалт үргэлжилнэ
-        }
-      } else if (msg.type === 'webrtc:ice' && msg.candidate && viewerPcRef.current) {
+        }, 20000);
+      };
+
+      ws.onmessage = async (event) => {
+        let msg: Record<string, unknown>;
         try {
-          await viewerPcRef.current.addIceCandidate(
-            new RTCIceCandidate(msg.candidate as RTCIceCandidateInit)
-          );
+          msg = JSON.parse(String(event.data)) as Record<string, unknown>;
         } catch {
-          // ICE алдааг алгасах
+          return;
         }
-      }
+
+        if (msg.type === 'room:state' || msg.type === 'phone:connected') {
+          const connected = msg.type === 'phone:connected' || Boolean(msg.phoneConnected);
+          if (connected) {
+            setPhoneLiveConnected(true);
+            if (typeof msg.deviceName === 'string' && msg.deviceName) {
+              setPhoneDeviceName(msg.deviceName);
+            }
+            onPhoneConnectedRef.current('CAM-MOBILE');
+          }
+        } else if (msg.type === 'phone:disconnected') {
+          setPhoneLiveConnected(false);
+          setPhoneLiveStream(null);
+          setPhoneLiveFrameUrl(null);
+          if (viewerPcRef.current) {
+            try {
+              viewerPcRef.current.close();
+            } catch {
+              // Алдааг алгасах
+            }
+            viewerPcRef.current = null;
+          }
+        } else if (msg.type === 'video:frame' && typeof msg.frame === 'string') {
+          setPhoneLiveConnected(true);
+          setPhoneLiveFrameUrl(msg.frame);
+        } else if (msg.type === 'webrtc:offer' && msg.sdp) {
+          const pc = setupPeerConnection(ws);
+          try {
+            await pc.setRemoteDescription(
+              new RTCSessionDescription(msg.sdp as RTCSessionDescriptionInit)
+            );
+            const answer = await pc.createAnswer();
+            await pc.setLocalDescription(answer);
+            if (ws.readyState === WebSocket.OPEN) {
+              ws.send(
+                JSON.stringify({
+                  type: 'webrtc:answer',
+                  code: phonePairingCode,
+                  sdp: answer,
+                })
+              );
+            }
+          } catch {
+            // WebRTC амжилтгүй бол JPEG кадр дамжуулалт үргэлжилнэ
+          }
+        } else if (msg.type === 'webrtc:ice' && msg.candidate && viewerPcRef.current) {
+          try {
+            await viewerPcRef.current.addIceCandidate(
+              new RTCIceCandidate(msg.candidate as RTCIceCandidateInit)
+            );
+          } catch {
+            // ICE алдааг алгасах
+          }
+        }
+      };
+
+      ws.onclose = () => {
+        if (pingTimer !== null) {
+          window.clearInterval(pingTimer);
+          pingTimer = null;
+        }
+        if (viewerWsRef.current === ws) {
+          viewerWsRef.current = null;
+        }
+        if (!disposed) {
+          reconnectTimer = window.setTimeout(connectWs, 1200);
+        }
+      };
+
+      ws.onerror = () => {
+        // onclose дахин холболтыг хариуцна
+      };
     };
+
+    connectWs();
 
     return () => {
-      if (viewerWsRef.current === ws) viewerWsRef.current = null;
-      try {
-        ws.close();
-      } catch {
-        // Алдааг алгасах
+      disposed = true;
+      if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
+      if (pingTimer !== null) window.clearInterval(pingTimer);
+      const currentWs = viewerWsRef.current;
+      viewerWsRef.current = null;
+      if (currentWs) {
+        try {
+          currentWs.close();
+        } catch {
+          // Алдааг алгасах
+        }
       }
       if (viewerPcRef.current) {
         try {

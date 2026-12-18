@@ -174,10 +174,17 @@ function normalizeEstimatedPoses(
 export async function estimateLiveImageOrVideoPoses(
   source: HTMLVideoElement | HTMLImageElement | HTMLCanvasElement,
   srcWidth: number,
-  srcHeight: number
+  srcHeight: number,
+  timestampMs?: number
 ): Promise<TrackedPoseFrame[]> {
   const detector = await getSharedLiveDetector();
-  const poses = await detector.estimatePoses(source, { maxPoses: 6, flipHorizontal: false });
+  const ts =
+    typeof timestampMs === 'number'
+      ? timestampMs
+      : source instanceof HTMLVideoElement
+        ? undefined
+        : Math.round(performance.now());
+  const poses = await detector.estimatePoses(source, { maxPoses: 6, flipHorizontal: false }, ts);
   return normalizeEstimatedPoses(poses, srcWidth, srcHeight);
 }
 
@@ -423,7 +430,12 @@ export async function analyzeUploadedVideoInBrowser(
       await seekVideoFrame(video, tSec, signal);
       ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
 
-      const estimated = await detector.estimatePoses(canvas, { maxPoses: 6, flipHorizontal: false });
+      const timestampMs = Math.round(tSec * 1000);
+      const estimated = await detector.estimatePoses(
+        canvas,
+        { maxPoses: 6, flipHorizontal: false },
+        timestampMs
+      );
       const tracked = normalizeEstimatedPoses(estimated, canvas.width, canvas.height, idMap, nextCounter);
       if (tracked.length > 0) {
         poseFrames += 1;

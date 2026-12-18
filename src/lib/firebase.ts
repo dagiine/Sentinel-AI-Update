@@ -167,7 +167,12 @@ function mapFirebaseAuthError(err: unknown): AuthActionResult {
   if (code === 'auth/email-already-in-use') {
     return { ok: false, msg: 'Энэ нэвтрэх нэр эсвэл имэйл аль хэдийн бүртгэгдсэн байна.' };
   }
-  if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
+  if (
+    code === 'auth/invalid-credential' ||
+    code === 'auth/invalid-login-credentials' ||
+    code === 'auth/wrong-password' ||
+    code === 'auth/user-not-found'
+  ) {
     return { ok: false, msg: 'Нэвтрэх нэр эсвэл нууц үг буруу байна.' };
   }
   if (code === 'auth/weak-password') {
@@ -175,6 +180,12 @@ function mapFirebaseAuthError(err: unknown): AuthActionResult {
   }
   if (code === 'auth/invalid-email') {
     return { ok: false, msg: 'Нэвтрэх нэр эсвэл имэйл хаягаа зөв оруулна уу.' };
+  }
+  if (code === 'auth/too-many-requests') {
+    return { ok: false, msg: 'Олон удаа оролдсон тул түр хүлээгээд дахин оролдоно уу.' };
+  }
+  if (code === 'auth/network-request-failed') {
+    return { ok: false, msg: 'Сүлжээний холболт амжилтгүй боллоо. Интернэт холболтоо шалгана уу.' };
   }
   return { ok: false, msg: 'Нэвтрэх үед алдаа гарлаа. Дахин оролдоно уу.' };
 }
@@ -195,17 +206,31 @@ export async function registerWithCredentials(
   const { email, isSynthetic } = toAuthEmail(cleanId);
   const label = (displayName?.trim() || cleanId.split('@')[0] || 'Оператор').slice(0, 100);
 
+  let credUser: User;
   try {
     const cred = await createUserWithEmailAndPassword(auth, email, password);
-    await updateProfile(cred.user, { displayName: label });
-    if (!isSynthetic) {
-      void sendEmailVerification(cred.user).catch(() => undefined);
-    }
-    await syncUserProfile(cred.user, label);
-    return { ok: true, msg: 'Шинэ бүртгэл амжилттай үүсэж нэвтэрлээ.' };
+    credUser = cred.user;
   } catch (err) {
     return mapFirebaseAuthError(err);
   }
+
+  try {
+    await updateProfile(credUser, { displayName: label });
+  } catch (err) {
+    console.warn('Display name update skipped:', err);
+  }
+
+  if (!isSynthetic) {
+    void sendEmailVerification(credUser).catch(() => undefined);
+  }
+
+  try {
+    await syncUserProfile(credUser, label);
+  } catch (err) {
+    console.error('Initial profile sync failed after registration:', err);
+  }
+
+  return { ok: true, msg: 'Шинэ бүртгэл амжилттай үүсэж нэвтэрлээ.' };
 }
 
 export async function signInWithCredentials(
@@ -235,39 +260,55 @@ function sanitizeId(raw: string, fallback: string, maxLen = 24): string {
   return cleaned.length >= 2 ? cleaned : fallback;
 }
 
-export async function syncUserProfile(user: User, overrideDisplayName?: string): Promise<void> {
-  const path = `users/${user.uid}`;
-  const ref = doc(db, 'users', user.uid);
-  const displayName = (
-    overrideDisplayName ||
-    user.displayName ||
-    user.email?.split('@')[0] ||
-    'Хэрэглэгч'
-  )
-    .trim()
-    .slice(0, 100);
-  const email = (user.email || 'user@sentinel.local').trim().slice(0, 160);
+const syncProfileQueue = new Map<string, Promise<void>>();
 
-  try {
-    const snap = await getDoc(ref);
-    if (!snap.exists()) {
-      await setDoc(ref, {
-        uid: user.uid,
-        displayName,
-        email,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    } else {
-      await updateDoc(ref, {
-        displayName,
-        email,
-        updatedAt: serverTimestamp(),
-      });
+export async function syncUserProfile(user: User, overrideDisplayName?: string): Promise<void> {
+  const previous = syncProfileQueue.get(user.uid) || Promise.resolve();
+
+  const currentTask = previous
+    .catch(() => undefined)
+    .then(async () => {
+      const path = `users/${user.uid}`;
+      const ref = doc(db, 'users', user.uid);
+      const displayName = (
+        overrideDisplayName ||
+        user.displayName ||
+        user.email?.split('@')[0] ||
+        'Хэрэглэгч'
+      )
+        .trim()
+        .slice(0, 100);
+      const email = (user.email || 'user@sentinel.local').trim().slice(0, 160);
+
+      try {
+        const snap = await getDoc(ref);
+        if (!snap.exists()) {
+          await setDoc(ref, {
+            uid: user.uid,
+            displayName,
+            email,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          await updateDoc(ref, {
+            displayName,
+            email,
+            updatedAt: serverTimestamp(),
+          });
+        }
+      } catch (error) {
+        handleFirestoreError(error, OperationType.WRITE, path);
+      }
+    });
+
+  const guarded = currentTask.finally(() => {
+    if (syncProfileQueue.get(user.uid) === guarded) {
+      syncProfileQueue.delete(user.uid);
     }
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, path);
-  }
+  });
+  syncProfileQueue.set(user.uid, guarded);
+  return guarded;
 }
 
 export interface RegisterCameraInput {

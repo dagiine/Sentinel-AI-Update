@@ -1,7 +1,8 @@
-import React, { useEffect, useRef } from 'react';
-import { Pause, Play, RotateCcw, VideoOff } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Eye, EyeOff, Pause, Play, RotateCcw, VideoOff } from 'lucide-react';
 import { AlertItem, VideoClipItem } from '../data/mockData';
 import { trText, useLang } from '../lib/i18n';
+import { drawTrackedPosesOverlay, type TrackedPoseFrame } from '../lib/poseEstimatorBrowser';
 import { SimulatedVideoCanvas } from './SimulatedVideoCanvas';
 
 interface VideoClipPlayerProps {
@@ -28,6 +29,16 @@ export const VideoClipPlayer: React.FC<VideoClipPlayerProps> = ({
   const { lang } = useLang();
   const camLabel = `${alert.camera_id} — ${trText(alert.camera_location, lang)}`;
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const skeletonCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [showSkeleton, setShowSkeleton] = useState(true);
+  const [localVideoTime, setLocalVideoTime] = useState(scrubSec);
+
+  const hasPoseData = Boolean(
+    videoClip?.source_type === 'cctv_clip' &&
+      videoClip.frame_poses &&
+      Object.keys(videoClip.frame_poses).length > 0 &&
+      videoClip.sample_fps
+  );
 
   // Synchronize real uploaded HTML5 <video> with external play/scrub controls
   useEffect(() => {
@@ -46,9 +57,71 @@ export const VideoClipPlayer: React.FC<VideoClipPlayerProps> = ({
     if (videoClip?.source_type !== 'cctv_clip' || !videoRef.current) return;
     const vid = videoRef.current;
     if (Math.abs(vid.currentTime - scrubSec) > 0.35) {
-      vid.currentTime = Math.max(0, Math.min(vid.duration || scrubSec, scrubSec));
+      const clamped = Math.max(0, Math.min(vid.duration || scrubSec, scrubSec));
+      vid.currentTime = clamped;
+      setLocalVideoTime(clamped);
     }
   }, [scrubSec, videoClip?.source_type]);
+
+  // Smooth rAF time sync while playing uploaded video so skeletons stay locked to frames
+  useEffect(() => {
+    if (!hasPoseData || !playing) return;
+    const vid = videoRef.current;
+    if (!vid) return;
+    let raf = 0;
+    const tick = () => {
+      setLocalVideoTime(vid.currentTime);
+      if (!vid.paused && !vid.ended) {
+        raf = requestAnimationFrame(tick);
+      }
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [hasPoseData, playing]);
+
+  const currentFramePoses: TrackedPoseFrame[] = useMemo(() => {
+    if (!hasPoseData || !videoClip?.frame_poses || !videoClip.sample_fps) return [];
+    const targetIdx = Math.max(0, Math.round(localVideoTime * videoClip.sample_fps));
+    for (let delta = 0; delta <= 2; delta++) {
+      const fwd = videoClip.frame_poses[targetIdx + delta];
+      if (fwd?.length) return fwd;
+      if (delta > 0) {
+        const bwd = videoClip.frame_poses[targetIdx - delta];
+        if (bwd?.length) return bwd;
+      }
+    }
+    return [];
+  }, [hasPoseData, localVideoTime, videoClip?.frame_poses, videoClip?.sample_fps]);
+
+  useEffect(() => {
+    const canvas = skeletonCanvasRef.current;
+    const vid = videoRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    if (!hasPoseData || !showSkeleton) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      return;
+    }
+    const w = vid?.videoWidth || 856;
+    const h = vid?.videoHeight || 480;
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+    drawTrackedPosesOverlay(ctx, canvas.width, canvas.height, currentFramePoses, {
+      flaggedPersonIds: new Set(videoClip?.flagged_person_ids || []),
+      showCoordinates: true,
+      compact: true,
+      personAiPctMap: videoClip?.person_ai_pct_map,
+    });
+  }, [
+    hasPoseData,
+    showSkeleton,
+    currentFramePoses,
+    videoClip?.flagged_person_ids,
+    videoClip?.person_ai_pct_map,
+  ]);
 
   const secUnit = lang === 'en' ? 's' : 'с';
 
@@ -232,26 +305,58 @@ export const VideoClipPlayer: React.FC<VideoClipPlayerProps> = ({
     const inPeakWindow = Math.abs(scrubSec - videoClip.event_offset_sec) <= 1.8;
     return (
       <div className="rounded-[20px] border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] overflow-hidden">
-        <div className="bg-[#f7f5f0] dark:bg-[#161616] border-b border-[#e7e4de] dark:border-[#262523] px-3.5 py-2.5 text-xs font-semibold flex justify-between text-[#161616] dark:text-[#efece6]">
-          <span>
+        <div className="bg-[#f7f5f0] dark:bg-[#161616] border-b border-[#e7e4de] dark:border-[#262523] px-3.5 py-2.5 text-xs font-semibold flex flex-wrap items-center justify-between gap-2 text-[#161616] dark:text-[#efece6]">
+          <span className="truncate">
             {camLabel} · {lang === 'en' ? 'Uploaded Clip' : 'Байршуулсан бичлэг'}
           </span>
-          <span className="font-mono-tabular text-[11px] text-[#65635e] dark:text-[#a5efd9]">
-            {trText(videoClip.clip_window, lang)}
-          </span>
+          <div className="flex items-center gap-2 shrink-0">
+            {hasPoseData && (
+              <button
+                type="button"
+                onClick={() => setShowSkeleton((v) => !v)}
+                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10.5px] font-semibold transition-colors cursor-pointer ${
+                  showSkeleton
+                    ? 'border-[#161616] dark:border-[#a5efd9] bg-[#161616] text-[#efece6] dark:bg-[#a5efd9]/15 dark:text-[#a5efd9]'
+                    : 'border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] text-[#65635e] dark:text-[#8e8c87]'
+                }`}
+              >
+                {showSkeleton ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
+                {lang === 'en' ? 'Skeleton' : 'Араг яс'}
+              </button>
+            )}
+            <span className="font-mono-tabular text-[11px] text-[#65635e] dark:text-[#a5efd9]">
+              {trText(videoClip.clip_window, lang)}
+            </span>
+          </div>
         </div>
         <div className="relative bg-black aspect-video overflow-hidden">
           <video
             ref={videoRef}
             src={videoClip.video_url}
             controls
+            playsInline
             onTimeUpdate={(e) => {
+              const t = e.currentTarget.currentTime;
+              setLocalVideoTime(t);
               if (onScrubChange) {
-                onScrubChange(Number(e.currentTarget.currentTime.toFixed(1)));
+                onScrubChange(Number(t.toFixed(1)));
+              }
+            }}
+            onSeeked={(e) => {
+              const t = e.currentTarget.currentTime;
+              setLocalVideoTime(t);
+              if (onScrubChange) {
+                onScrubChange(Number(t.toFixed(1)));
               }
             }}
             className="w-full h-full object-contain bg-black"
           />
+          {hasPoseData && (
+            <canvas
+              ref={skeletonCanvasRef}
+              className="pointer-events-none absolute inset-0 w-full h-full object-contain"
+            />
+          )}
           {inPeakWindow && (
             <div className="pointer-events-none absolute top-3 left-3 rounded-full bg-[#ed5145]/90 px-3 py-1 font-mono-tabular text-[11px] font-semibold text-white">
               {lang === 'en' ? 'Peak Activity' : 'Оргил хөдөлгөөн'} · {lang === 'en' ? 'Confidence' : 'AI'} {Math.round(alert.ml_score * 100)}%

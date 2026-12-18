@@ -26,6 +26,30 @@ import { aiProbToRiskLevel } from '../lib/stgNfEngine';
 import { drawTrackedPosesOverlay, type TrackedPoseFrame } from '../lib/poseEstimatorBrowser';
 import { RiskBadge } from './Badges';
 
+const TEST_VIDEOS = [
+  {
+    filename: '01_shelf_concealment.mp4',
+    titleMn: 'Тавиураас бараа авч нуух',
+    titleEn: 'Shelf concealment',
+    metaMn: '7.5с · AI ~89% · Өндөр',
+    metaEn: '7.5s · AI ~89% · High',
+  },
+  {
+    filename: '02_crouch_pocket_theft.mp4',
+    titleMn: 'Бөхийж доод тавиураас авах',
+    titleEn: 'Low-shelf crouch & conceal',
+    metaMn: '7.5с · AI ~87% · Өндөр',
+    metaEn: '7.5s · AI ~87% · High',
+  },
+  {
+    filename: '03_multi_person_shoplift.mp4',
+    titleMn: 'Олон хүнтэй эгнээ',
+    titleEn: 'Multi-person aisle',
+    metaMn: '8.0с · ID 01 ~88% / ID 02 ~51%',
+    metaEn: '8.0s · ID 01 ~88% / ID 02 ~51%',
+  },
+] as const;
+
 interface Props {
   open: boolean;
   cameras: CameraItem[];
@@ -56,6 +80,7 @@ export function VideoUploadModal({
   const [showCoords, setShowCoords] = useState(true);
   const [selectedPersonId, setSelectedPersonId] = useState<string | null>(null);
   const [chartMetric, setChartMetric] = useState<'nll' | 'ai'>('ai');
+  const [loadingSample, setLoadingSample] = useState<string | null>(null);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const overlayCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -84,6 +109,7 @@ export function VideoUploadModal({
       setIsPlaying(false);
       setLoopPeakWindow(false);
       setSelectedPersonId(null);
+      setLoadingSample(null);
     }
     return () => abortRef.current?.abort();
   }, [open]);
@@ -236,6 +262,32 @@ export function VideoUploadModal({
     }
   };
 
+  const loadTestVideo = async (filename: string) => {
+    if (busy || loadingSample) return;
+    setLoadingSample(filename);
+    setError('');
+    setResult(null);
+    setCurrentTime(0);
+    setSelectedPersonId(null);
+    try {
+      const res = await fetch(`/test-video/${filename}`);
+      if (!res.ok) {
+        throw new Error(
+          lang === 'en'
+            ? `Failed to load test clip (${res.status})`
+            : `Туршилтын бичлэг ачаалж чадсангүй (${res.status})`
+        );
+      }
+      const blob = await res.blob();
+      const sampleFile = new File([blob], filename, { type: blob.type || 'video/mp4' });
+      setFile(sampleFile);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setLoadingSample(null);
+    }
+  };
+
   const handleSaveAsIncident = () => {
     if (!result || !file) return;
     const cam = cameras[0];
@@ -249,6 +301,11 @@ export function VideoUploadModal({
     const topPerson = result.people[0];
     const mlScore = result.ai_probability;
     const riskLevel = aiProbToRiskLevel(mlScore, result.peak.nll);
+    const flaggedPersonIds = result.people.filter((p) => p.is_flagged).map((p) => p.person_id);
+    const personAiPctMap: Record<string, number> = {};
+    result.people.forEach((p) => {
+      personAiPctMap[p.person_id] = p.peak_ai_pct;
+    });
 
     const newClip: VideoClipItem = {
       clip_id: clipId,
@@ -262,6 +319,10 @@ export function VideoUploadModal({
       duration_seconds: result.duration_sec,
       clip_window: `${file.name} · оргил ${result.peak_sec.toFixed(1)}с (-5с / +5с)`,
       event_timestamp: nowStr,
+      frame_poses: result.frame_poses,
+      sample_fps: result.sample_fps,
+      flagged_person_ids: flaggedPersonIds,
+      person_ai_pct_map: personAiPctMap,
     };
 
     const newAlert: AlertItem = {
@@ -494,6 +555,68 @@ export function VideoUploadModal({
               {error}
             </div>
           )}
+
+          {/* Built-in test-video clips */}
+          <div className="pt-2 border-t border-[#e7e4de] dark:border-[#262523] space-y-2">
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="text-[11px] font-semibold text-[#161616] dark:text-[#efece6]">
+                {lang === 'en' ? 'Test Videos (test-video)' : 'Туршилтын бичлэгүүд (test-video)'}
+              </span>
+              <span className="text-[10px] text-[#65635e] dark:text-[#8e8c87]">
+                {lang === 'en' ? 'Simulated CCTV clips' : 'CCTV загвар бичлэг'}
+              </span>
+            </div>
+            <div className="space-y-1.5">
+              {TEST_VIDEOS.map((tv) => {
+                const isSelected = file?.name === tv.filename;
+                const isLoading = loadingSample === tv.filename;
+                return (
+                  <div
+                    key={tv.filename}
+                    className={`flex items-center justify-between gap-2 rounded-[12px] border px-3 py-2 text-[11px] transition-colors ${
+                      isSelected
+                        ? 'border-[#161616] dark:border-[#a5efd9] bg-[#ffffff] dark:bg-[#111110]'
+                        : 'border-[#e7e4de] dark:border-[#262523] bg-[#ffffff] dark:bg-[#111110]'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="font-semibold text-[#161616] dark:text-[#efece6] truncate">
+                        {lang === 'en' ? tv.titleEn : tv.titleMn}
+                      </div>
+                      <div className="font-mono-tabular text-[10px] text-[#65635e] dark:text-[#8e8c87] truncate">
+                        {tv.filename} · {lang === 'en' ? tv.metaEn : tv.metaMn}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        disabled={busy || Boolean(loadingSample)}
+                        onClick={() => void loadTestVideo(tv.filename)}
+                        className="rounded-full border border-[#d7d3ca] dark:border-[#302f2f] bg-[#f7f5f0] dark:bg-[#161616] hover:border-[#161616] dark:hover:border-[#a5efd9] px-2.5 py-1 text-[10.5px] font-semibold text-[#161616] dark:text-[#efece6] disabled:opacity-50 inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Play className="w-2.5 h-2.5" />
+                        {isLoading
+                          ? lang === 'en'
+                            ? 'Loading…'
+                            : 'Ачаалж…'
+                          : lang === 'en'
+                            ? 'Watch'
+                            : 'Үзэх'}
+                      </button>
+                      <a
+                        href={`/test-video/${tv.filename}`}
+                        download={tv.filename}
+                        aria-label={`${lang === 'en' ? 'Download' : 'Татах'} ${tv.filename}`}
+                        className="rounded-full border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] hover:border-[#8e8c87] p-1.5 text-[#65635e] dark:text-[#bfbcb7] inline-flex items-center justify-center"
+                      >
+                        <Download className="w-3 h-3" />
+                      </a>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
         </div>
 
         {/* Video Player + Pose Skeleton & Keypoint Coordinate Overlay */}
@@ -523,7 +646,7 @@ export function VideoUploadModal({
                   }`}
                 >
                   {showCoords ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
-                  {lang === 'en' ? 'Coordinates' : 'Координат (x,y)'}
+                  {lang === 'en' ? 'Skeleton & Coords' : 'Араг яс / Координат'}
                 </button>
               )}
             </div>
@@ -532,11 +655,13 @@ export function VideoUploadModal({
               <video
                 ref={videoRef}
                 src={previewUrl}
+                controls
                 playsInline
                 onPlay={() => setIsPlaying(true)}
                 onPause={() => setIsPlaying(false)}
                 onEnded={() => setIsPlaying(false)}
                 onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
+                onSeeked={(e) => setCurrentTime(e.currentTarget.currentTime)}
                 className="w-full h-full object-contain"
               />
               <canvas

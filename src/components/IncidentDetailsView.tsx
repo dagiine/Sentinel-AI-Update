@@ -203,12 +203,14 @@ export const IncidentDetailsView: React.FC<IncidentDetailsViewProps> = ({
                 </strong>
               </div>
             </div>
-            <div className="pt-2.5 border-t border-[#e7e4de] dark:border-[#262523] text-xs space-y-1.5 text-[#5e5c57] dark:text-[#bfbcb7]">
-              <div>
-                <strong className="text-[#161616] dark:text-[#efece6]">
-                  {lang === 'en' ? 'Summary:' : 'Товч тайлбар:'}
-                </strong>{' '}
-                {trText(activeAlert.movement_summary, lang)}
+            <div className="pt-2.5 border-t border-[#e7e4de] dark:border-[#262523] text-xs space-y-2 text-[#5e5c57] dark:text-[#bfbcb7]">
+              <div className="rounded-[12px] bg-[#f7f5f0] dark:bg-[#161616] border border-[#e7e4de] dark:border-[#262523] p-2.5">
+                <div className="text-[11px] font-semibold text-[#65635e] dark:text-[#8e8c87] mb-0.5">
+                  {lang === 'en' ? 'Summary' : 'Товч тайлбар'}
+                </div>
+                <p className="text-sm font-medium leading-relaxed text-[#161616] dark:text-[#efece6]">
+                  {trText(activeAlert.movement_summary, lang)}
+                </p>
               </div>
               <div>
                 <strong className="text-[#161616] dark:text-[#efece6]">

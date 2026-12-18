@@ -559,7 +559,7 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
                           {Math.round(alert.ml_score * 100)}%
                         </strong>
                       </div>
-                      <p className="pt-0.5 text-[#161616] dark:text-[#efece6]">
+                      <p className="pt-1 text-[13px] sm:text-sm font-medium leading-relaxed text-[#161616] dark:text-[#efece6]">
                         {trText(alert.movement_summary, lang)}
                       </p>
                       <div className="pt-1">
