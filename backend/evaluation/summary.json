@@ -1,0 +1,7 @@
+{
+  "total": 20,
+  "correct": 16,
+  "accuracy_percent": 80.0,
+  "api_errors": 4,
+  "grading": "manual exact factual correctness"
+}

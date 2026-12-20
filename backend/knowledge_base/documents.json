@@ -1,0 +1,62 @@
+[
+  {
+    "id": "overview",
+    "source": "reports/ML_HANDOVER.md; README.md",
+    "keywords": "PoseLift гэж юу вэ? Dataset, зорилго",
+    "text": "PoseLift нь хүний биеийн цэгт суурилсан хөдөлгөөний хэвийн бус байдлыг судлах өгөгдлийн сан. Энэ төсөл offline академик хөдөлгөөний anomaly evaluation бөгөөд гэмт хэргийн санаа зорилгыг тогтоохгүй."
+  },
+  {
+    "id": "dataset",
+    "source": "reports/ML_HANDOVER.md; results/final_dataset_audit.csv",
+    "keywords": "Сургалтын train болон тест testing JSON бичлэг, segment, кадр хэд вэ?",
+    "text": "Train: 104 JSON, 11,268 segments. Test: 47 JSON, 2,942 segments. Үнэлсэн 4,846 кадр: 3,312 хэвийн, 1,534 хэвийн бус. Pose coverage 76.78% (3,721 кадр биеийн цэгтэй, 1,125 кадр байхгүй)."
+  },
+  {
+    "id": "config",
+    "source": "experiments/baseline/experiment_config.json; reports/ML_HANDOVER.md",
+    "keywords": "Оролтын хэлбэр input shape keypoint биеийн цэг segment length stride CPU",
+    "text": "Оролтын хэлбэр (N, 3, 24, 18). Нэг segment 24 кадр, 18 keypoint. Train stride 6, test stride 1, seed 42, CPU. model_confidence=false."
+  },
+  {
+    "id": "models",
+    "source": "reports/ML_HANDOVER.md; STG-NF/run_iforest_poselift.py",
+    "keywords": "Ямар загвар model сургасан, epoch, Isolation Forest мод trees features",
+    "text": "Үндсэн загвар STG-NF, эцсийн сургалт 8 epoch, сургалтын хугацаа 1321.2 секунд. Харьцуулах загвар Isolation Forest, 12 features, 200 мод, seed 42. Isolation Forest сургалтын хугацааг тусад нь бүртгээгүй. Сериалчилсан estimator баталгаажаагүй."
+  },
+  {
+    "id": "metrics",
+    "source": "results/evaluation/poselift_two_model_comparison.csv; reports/ML_HANDOVER.md",
+    "keywords": "ROC-AUC PR-AUC Normal EER загварын үр дүн харьцуулалт accuracy 84 хувь",
+    "text": "Ижил PoseLift test 4,846 кадр, original scoring pipeline Gaussian smoothing, positive class Normal: STG-NF ROC-AUC 0.665784 (66.58%), PR-AUC Normal 0.840014 (84.00%), EER 0.378096. Isolation Forest ROC-AUC 0.654435 (65.44%), PR-AUC Normal 0.829356 (82.94%), EER 0.411995. PR-AUC нь accuracy биш, хэвийн ангийг эерэг гэж үзсэн хэмжигдэхүүн."
+  },
+  {
+    "id": "additional",
+    "source": "reports/ML_HANDOVER.md",
+    "keywords": "Precision recall F1 accuracy bootstrap confidence interval статистик",
+    "text": "STG-NF exported scores precision 0.791073, recall 0.636775, F1 0.705587, accuracy 0.636814, ROC-AUC 0.703593. Isolation Forest smoothed precision 0.755039, recall 0.588164, F1 0.661236, accuracy 0.588114. Score processing ялгаатай тул шууд шударга харьцуулалт биш. STG-NF clip bootstrap 2000 iterations, 95% CI [0.504227, 0.810077]."
+  },
+  {
+    "id": "labels",
+    "source": "experiments/baseline/evaluation_protocol.md",
+    "keywords": "Шошго label 0 1 normal abnormal positive class",
+    "text": "Анхны dataset: 0 = хэвийн, 1 = хэвийн бус. STG-NF үнэлгээ: 1 = хэвийн, 0 = хэвийн бус. Одоогийн PR-AUC-д хэвийн анги positive class."
+  },
+  {
+    "id": "limitations",
+    "source": "reports/ML_HANDOVER.md; experiments/baseline/evaluation_protocol.md",
+    "keywords": "Босго threshold validation хязгаарлалт бодит дэлгүүр Монгол CU GS25 ашиглах, ялгаа statistical significance",
+    "text": "Test EER threshold нь зөвхөн descriptive; бие даасан validation бүрэн хийгдээгүй. Загваруудын preprocessing ялгаатай; ялгааны статистик ач холбогдол тодорхойгүй. Синтетик Isolation Forest туршилт тусдаа. Offline академик үр дүн, operational deployment баталгаажаагүй. Дутуу pose, тасалдсан track нь хязгаарлалт. Монголын дэлгүүрт ашиглахын өмнө тусдаа баталгаажуулалт шаардлагатай."
+  },
+  {
+    "id": "safety",
+    "source": "reports/ML_HANDOVER.md; experiments/baseline/evaluation_limitations.md",
+    "keywords": "Anomaly score гэж юу вэ? Анхааруулга хулгайч гэмт хэрэг батлах уу?",
+    "text": "Anomaly score нь хэвийн хөдөлгөөнөөс ялгаатай байдлыг үнэлэх оноо; гэмт хэргийн санаа зорилгыг тогтоохгүй. Анхааруулгыг хулгай үйлдсэний баталгаа гэж тайлбарлахгүй. Хүнийг буруутгахын өмнө ажилтан мэдээллийг нягтална. Энэ төсөлд үйлдвэрлэлийн анхааруулгын босго баталгаажаагүй."
+  },
+  {
+    "id": "handover",
+    "source": "reports/ML_HANDOVER.md; README.md",
+    "keywords": "Checkpoint жин model файл pth joblib dataset github",
+    "text": "STG-NF checkpoints локал хадгалагдсан, Git-д оруулаагүй. Isolation Forest сургалтын скрипт, score байгаа ч serialized estimator баталгаажаагүй. Dataset дахин түгээх эрх тусад нь шалгах; raw dataset болон individual scores нийтлэхгүй."
+  }
+]

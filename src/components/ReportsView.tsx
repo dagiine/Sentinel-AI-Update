@@ -4,6 +4,7 @@ import { AlertItem } from '../data/mockData';
 import { AiIncidentReport } from '../lib/aiReport';
 import { Lang, trReviewStatus, trRisk, trText, useLang } from '../lib/i18n';
 import { AiReportCard } from './AiReportCard';
+import { ResearchMetricsSection } from './ResearchMetricsSection';
 
 const WEEKDAY_MN = ['Ням', 'Дав', 'Мяг', 'Лха', 'Пүр', 'Баа', 'Бям'];
 const WEEKDAY_EN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -19,8 +20,6 @@ interface ReportsViewProps {
   aiReports?: AiIncidentReport[];
   generatingReportAlertId?: string | null;
   reportError?: string | null;
-  preferredReportAlertId?: string | null;
-  onClearPreferredReport?: () => void;
   onGenerateReport?: (alert: AlertItem) => void;
   onDeleteReport?: (alertId: string) => void;
 }
@@ -30,8 +29,6 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   aiReports = [],
   generatingReportAlertId = null,
   reportError = null,
-  preferredReportAlertId = null,
-  onClearPreferredReport,
   onGenerateReport,
   onDeleteReport,
 }) => {
@@ -80,23 +77,6 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       setActivePreviewAlertId(aiReports[0].alert_id);
     }
   }, [aiReports, activePreviewAlertId]);
-
-  useEffect(() => {
-    if (!preferredReportAlertId) return;
-    if (alerts.some((a) => a.alert_id === preferredReportAlertId)) {
-      setSelectedReportAlertId(preferredReportAlertId);
-    }
-    if (aiReports.some((r) => r.alert_id === preferredReportAlertId)) {
-      setActivePreviewAlertId(preferredReportAlertId);
-      const timer = window.setTimeout(() => {
-        document
-          .getElementById('sentinel-print-report')
-          ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }, 80);
-      onClearPreferredReport?.();
-      return () => window.clearTimeout(timer);
-    }
-  }, [preferredReportAlertId, alerts, aiReports, onClearPreferredReport]);
 
   const selectedAlertForReport =
     alerts.find((a) => a.alert_id === selectedReportAlertId) ?? alerts[0] ?? null;
@@ -756,6 +736,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           )}
         </section>
       )}
+
+      <ResearchMetricsSection />
     </div>
   );
 };

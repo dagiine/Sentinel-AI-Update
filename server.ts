@@ -168,6 +168,132 @@ async function startServer() {
     }
   });
 
+  // 2.55. PoseLift RAG мэдлэгийн сан ба судалгааны метрик (solongo-b/PoseLift-Research/backend-аас нэгтгэсэн)
+  interface KnowledgeDoc {
+    id: string;
+    source: string;
+    keywords: string;
+    text: string;
+  }
+
+  let cachedKbDocs: KnowledgeDoc[] | null = null;
+  const loadKnowledgeDocs = (): KnowledgeDoc[] => {
+    if (cachedKbDocs) return cachedKbDocs;
+    try {
+      const kbPath = path.join(process.cwd(), 'backend', 'knowledge_base', 'documents.json');
+      const raw = fs.readFileSync(kbPath, 'utf-8');
+      const parsed = JSON.parse(raw);
+      cachedKbDocs = Array.isArray(parsed) ? parsed : [];
+    } catch {
+      cachedKbDocs = [];
+    }
+    return cachedKbDocs;
+  };
+
+  const loadEvalSummary = (): Record<string, unknown> | null => {
+    try {
+      const sumPath = path.join(process.cwd(), 'backend', 'evaluation', 'summary.json');
+      return JSON.parse(fs.readFileSync(sumPath, 'utf-8'));
+    } catch {
+      return null;
+    }
+  };
+
+  const charNgrams = (input: string, low = 2, high = 4): Map<string, number> => {
+    const norm = input.toLowerCase().replace(/\s+/g, ' ').trim();
+    const map = new Map<string, number>();
+    for (let n = low; n <= high; n++) {
+      for (let i = 0; i <= norm.length - n; i++) {
+        const g = norm.slice(i, i + n);
+        map.set(g, (map.get(g) ?? 0) + 1);
+      }
+    }
+    return map;
+  };
+
+  const cosineMap = (a: Map<string, number>, b: Map<string, number>): number => {
+    if (a.size === 0 || b.size === 0) return 0;
+    let dot = 0;
+    let na = 0;
+    let nb = 0;
+    a.forEach((v, k) => {
+      na += v * v;
+      const bv = b.get(k);
+      if (bv) dot += v * bv;
+    });
+    b.forEach((v) => {
+      nb += v * v;
+    });
+    return na > 0 && nb > 0 ? dot / (Math.sqrt(na) * Math.sqrt(nb)) : 0;
+  };
+
+  const retrieveKnowledge = (question: string, limit = 4) => {
+    const q = question.trim();
+    if (!q) return [];
+    const docs = loadKnowledgeDocs();
+    const qVec = charNgrams(q);
+    return docs
+      .map((d) => ({
+        ...d,
+        score: Number(cosineMap(qVec, charNgrams(`${d.keywords} ${d.text}`)).toFixed(4)),
+      }))
+      .filter((d) => d.score > 0)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, limit);
+  };
+
+  app.get('/api/research/metrics', (_req, res) => {
+    res.json({
+      positive_class: 'Normal',
+      evaluation: 'offline academic; original scoring pipeline with Gaussian smoothing',
+      note: 'PR-AUC Normal нь accuracy биш; хэвийн ангийг эерэг (positive class) гэж үзсэн үнэлгээ.',
+      dataset: {
+        train_json: 104,
+        train_segments: 11268,
+        test_json: 47,
+        test_segments: 2942,
+        evaluated_frames: 4846,
+        normal_frames: 3312,
+        abnormal_frames: 1534,
+        pose_coverage_pct: 76.78,
+        segment_length: 24,
+        keypoints: 18,
+      },
+      models: [
+        {
+          model: 'STG-NF (Dec04_1858)',
+          dataset: 'PoseLift test',
+          frames: 4846,
+          roc_auc: 0.665784,
+          pr_auc_normal: 0.840014,
+          eer: 0.378096,
+          details: '8 epoch · 1321.2s · train stride 6 · test stride 1',
+        },
+        {
+          model: 'Isolation Forest',
+          dataset: 'PoseLift test',
+          frames: 4846,
+          roc_auc: 0.654435,
+          pr_auc_normal: 0.829356,
+          eer: 0.411995,
+          details: '12 features · 200 trees · seed 42',
+        },
+      ],
+      knowledge_documents: loadKnowledgeDocs().length,
+      rag_evaluation: loadEvalSummary(),
+    });
+  });
+
+  app.post('/api/research/retrieve', (req, res) => {
+    const raw = (req.body as Record<string, unknown> | undefined)?.question;
+    const question = String(raw ?? '').trim().slice(0, 600);
+    if (!question) {
+      res.status(400).json({ error: 'Хайх асуулт эсвэл түлхүүр үг оруулна уу.' });
+      return;
+    }
+    res.json({ sources: retrieveKnowledge(question, 4) });
+  });
+
   // 2.6. Gemini API ашиглан STG-NF илрүүлэлтээс AI тайлан үүсгэх endpoint
   const getGeminiClient = () => {
     const apiKey = process.env.GEMINI_API_KEY?.trim();
@@ -244,6 +370,16 @@ async function startServer() {
         ? 'Write all JSON text values in simple, everyday English that any store worker can understand in 10 seconds. Use "suspicious movement" instead of "unusual movement". Avoid technical AI jargon.'
         : 'Бүх JSON текст талбарыг (title-аас бусад) хэн ч уншаад шууд ойлгох энгийн, товч, найрсаг Монгол хэлээр бич. "ер бусын" эсвэл "хэвийн бус" гэсэн үг бүү хэрэглэ — оронд нь заавал "сэжигтэй" / "сэжигтэй хөдөлгөөн" гэж бич. "гажуудлын оноо", "STG-NF загвар", "стандарт үзүүлэлтүүд", "траектор" гэх мэт хүнд техникийн үг бүү хэрэглэ. Хулгайг батлагдсан гэж бүү бич.';
 
+    const safetyDocs = loadKnowledgeDocs().filter(
+      (d) => d.id === 'safety' || d.id === 'limitations'
+    );
+    const safetyGrounding =
+      safetyDocs.length > 0
+        ? `\nReference safety guidelines (do NOT quote technical IDs or jargon to staff):\n${safetyDocs
+            .map((d) => `- ${d.text}`)
+            .join('\n')}`
+        : '';
+
     const systemInstruction = [
       'You are a helpful store safety assistant for Sentinel AI.',
       'Turn camera alert details into a very simple, easy-to-read summary for everyday store staff.',
@@ -257,7 +393,7 @@ async function startServer() {
       '- NEVER claim theft is confirmed or accuse any person.',
       '- In disclaimer: write 1 short gentle sentence saying this is only a preliminary AI note and a person must check the video first.',
       outputLanguageRule,
-    ].join('\n');
+    ].join('\n') + safetyGrounding;
 
     const userPrompt = [
       'Create a simple, easy-to-understand incident summary from this camera alert data:',

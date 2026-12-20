@@ -24,14 +24,22 @@ from .ai_inference import (
     load_weights,
     score_person_tracks,
 )
+from .knowledge_service import (
+    AIUnavailable,
+    ask_knowledge_base,
+    get_evaluation_questions,
+    get_research_metrics,
+    load_documents,
+    retrieve,
+)
 
 app = FastAPI(
     title="Sentinel AI Python Backend",
     description=(
-        "PoseLift өгөгдөлд суурилсан STG-NF (Dec04_1858) сэжигтэй үйлдэл илрүүлэх "
-        "Python FastAPI хөгжүүлэлтийн сервер."
+        "PoseLift өгөгдөлд суурилсан STG-NF (Dec04_1858) сэжигтэй үйлдэл илрүүлэлт "
+        "болон RAG мэдлэгийн сангийн FastAPI сервер."
     ),
-    version="1.0.0",
+    version="1.1.0",
 )
 
 app.add_middleware(
@@ -57,6 +65,10 @@ class ScorePosesRequest(BaseModel):
     stride: int = Field(default=4, ge=1, le=24)
 
 
+class QuestionRequest(BaseModel):
+    question: str = Field(min_length=1, max_length=2000)
+
+
 @app.get("/health")
 def health() -> dict[str, object]:
     layers = load_weights()
@@ -64,6 +76,8 @@ def health() -> dict[str, object]:
         "status": "ok",
         "model": STG_NF_MODEL_ID,
         "layers": len(layers),
+        "ml_inference_ready": True,
+        "knowledge_documents": len(load_documents()),
     }
 
 
@@ -103,3 +117,26 @@ def score_poses(payload: ScorePosesRequest) -> dict[str, object]:
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.get("/api/metrics")
+def metrics() -> dict[str, object]:
+    return get_research_metrics()
+
+
+@app.post("/api/retrieve")
+def retrieve_sources(body: QuestionRequest) -> dict[str, object]:
+    return {"sources": retrieve(body.question)}
+
+
+@app.get("/api/evaluation/questions")
+def evaluation_questions() -> dict[str, object]:
+    return {"questions": get_evaluation_questions()}
+
+
+@app.post("/api/chat")
+def chat_rag(body: QuestionRequest) -> dict[str, object]:
+    try:
+        return ask_knowledge_base(body.question)
+    except AIUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None

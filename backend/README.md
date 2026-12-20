@@ -5,8 +5,11 @@
 ## Бүтэц
 
 - `ai_inference.py` — COCO-17 → OpenPose-18 хөрвүүлэлт, 8 давхар normalizing flow (`Dec04_1858`) NLL тооцоололт, 5 дохио (`concealment`, `shelf_reach`, `look_around`, `crouch`, `abrupt_motion`) ба эрсдэлийн үнэлгээ.
+- `knowledge_service.py` — `solongo-b/PoseLift-Research/backend`-аас нэгтгэсэн PoseLift RAG мэдлэгийн сангийн хайлт (TF-IDF + fallback n-gram), академик метрик, Gemini Q&A.
+- `knowledge_base/documents.json` — PoseLift судалгааны 10 баримт (`overview`, `dataset`, `config`, `models`, `metrics`, `additional`, `labels`, `limitations`, `safety`, `handover`).
+- `evaluation/` — RAG үнэлгээний 20 асуулт (`questions.json`) болон үр дүн (`summary.json`).
 - `models/stg_nf_dec04_1858_weights.json` — `Dec04_1858` загварын бодит жингийн JSON файл.
-- `server.py` — FastAPI REST сервер (`/health`, `/api/model-info`, `/api/score-poses`).
+- `server.py` — FastAPI REST сервер (`/health`, `/api/model-info`, `/api/score-poses`, `/api/metrics`, `/api/retrieve`, `/api/evaluation/questions`, `/api/chat`).
 - `requirements.txt` — шаардлагатай болон нэмэлт (PyTorch / OpenCV / NumPy) сангууд.
 
 ## Ажиллуулах заавар (Локал орчин)

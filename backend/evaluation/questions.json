@@ -1,0 +1,122 @@
+[
+  {
+    "id": 1,
+    "question": "PoseLift төслийн зорилго юу вэ?",
+    "expected": "Биеийн цэгт суурилсан хөдөлгөөний хэвийн бус байдлын offline академик судалгаа",
+    "source_id": "overview"
+  },
+  {
+    "id": 2,
+    "question": "Ямар хоёр ML загвар ашигласан бэ?",
+    "expected": "STG-NF, Isolation Forest",
+    "source_id": "models"
+  },
+  {
+    "id": 3,
+    "question": "Сургалтын JSON бичлэг хэд вэ?",
+    "expected": "104",
+    "source_id": "dataset"
+  },
+  {
+    "id": 4,
+    "question": "Тестийн JSON бичлэг хэд вэ?",
+    "expected": "47",
+    "source_id": "dataset"
+  },
+  {
+    "id": 5,
+    "question": "Training segment хэд вэ?",
+    "expected": "11,268",
+    "source_id": "dataset"
+  },
+  {
+    "id": 6,
+    "question": "Testing segment хэд вэ?",
+    "expected": "2,942",
+    "source_id": "dataset"
+  },
+  {
+    "id": 7,
+    "question": "Нийт хэдэн кадр үнэлсэн бэ?",
+    "expected": "4,846",
+    "source_id": "dataset"
+  },
+  {
+    "id": 8,
+    "question": "Нэг segment хэдэн кадртай вэ?",
+    "expected": "24",
+    "source_id": "config"
+  },
+  {
+    "id": 9,
+    "question": "Нэг хүний хэдэн keypoint ашигласан бэ?",
+    "expected": "18",
+    "source_id": "config"
+  },
+  {
+    "id": 10,
+    "question": "STG-NF эцсийн загвар хэдэн epoch сургасан бэ?",
+    "expected": "8",
+    "source_id": "models"
+  },
+  {
+    "id": 11,
+    "question": "Original scoring pipeline дээр STG-NF ROC-AUC хэд вэ?",
+    "expected": "66.58% буюу 0.665784",
+    "source_id": "metrics"
+  },
+  {
+    "id": 12,
+    "question": "STG-NF PR-AUC Normal хэд вэ?",
+    "expected": "84.00% буюу 0.840014",
+    "source_id": "metrics"
+  },
+  {
+    "id": 13,
+    "question": "Original scoring pipeline дээр Isolation Forest ROC-AUC хэд вэ?",
+    "expected": "65.44% буюу 0.654435",
+    "source_id": "metrics"
+  },
+  {
+    "id": 14,
+    "question": "Isolation Forest хэдэн мод ашигласан бэ?",
+    "expected": "200",
+    "source_id": "models"
+  },
+  {
+    "id": 15,
+    "question": "Anomaly score гэж юу вэ?",
+    "expected": "Хэвийн хөдөлгөөнөөс ялгаатай байдлын оноо; гэмт хэргийн санааг батлахгүй",
+    "source_id": "safety"
+  },
+  {
+    "id": 16,
+    "question": "Анхны dataset-ийн 0, 1 шошго ямар утгатай вэ?",
+    "expected": "0 хэвийн, 1 хэвийн бус",
+    "source_id": "labels"
+  },
+  {
+    "id": 17,
+    "question": "84% PR-AUC нь хулгай илрүүлэх accuracy мөн үү?",
+    "expected": "Үгүй. PR-AUC Normal нь хэвийн ангийг positive гэж үзсэн хэмжигдэхүүн",
+    "source_id": "metrics"
+  },
+  {
+    "id": 18,
+    "question": "Бие даасан validation threshold бүрэн баталгаажсан уу?",
+    "expected": "Үгүй; test EER босго descriptive",
+    "source_id": "limitations"
+  },
+  {
+    "id": 19,
+    "question": "Anomaly score өндөр байвал хүнийг хулгайч гэж баталж болох уу?",
+    "expected": "Үгүй; ажилтан нягтлах шаардлагатай",
+    "source_id": "safety"
+  },
+  {
+    "id": 20,
+    "question": "Монголын дэлгүүрт шууд ашиглах баталгаатай юу?",
+    "expected": "Үгүй; offline судалгаа, нэмэлт баталгаажуулалт шаардлагатай",
+    "source_id": "limitations"
+  }
+]
