@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   BarChart3,
   Bell,
+  CheckCircle2,
   Home,
   LogIn,
   LogOut,
@@ -10,8 +12,9 @@ import {
   Sun,
   User as UserIcon,
   Video,
+  X,
 } from 'lucide-react';
-import { motion, useScroll } from 'motion/react';
+import { AnimatePresence, motion, useScroll } from 'motion/react';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import {
   AlertItem,
@@ -29,18 +32,23 @@ import {
   POSELIFT_TEST_CLIPS,
 } from './data/poseliftTestClips';
 import { scorePoseLiftClipWithModel } from './lib/stgNF';
+import { AiIncidentReport, generateAiIncidentReport } from './lib/aiReport';
 import { LanguageProvider, trDisclaimer, useLang } from './lib/i18n';
 import {
   auth,
   AuthActionResult,
+  deleteAiReportInDb,
   deleteCameraInDb,
   loadAlertClipFramesFromDb,
   logOut,
   registerCameraInDb,
   RegisterCameraInput,
+  saveAiReportInDb,
   saveAlertClipFramesInDb,
   SavedAlertReview,
   signInWithGoogleWithResult,
+  StoredAiReport,
+  subscribeUserAiReports,
   subscribeUserAlerts,
   subscribeUserCameras,
   syncUserProfile,
@@ -108,6 +116,38 @@ function SentinelDashboardApp() {
   const [videoClips, setVideoClips] = useState<Record<string, VideoClipItem>>({});
   const [loadingClipIds, setLoadingClipIds] = useState<Record<string, boolean>>({});
   const fetchedClipIdsRef = useRef<Set<string>>(new Set());
+  const [storedAiReports, setStoredAiReports] = useState<StoredAiReport[]>([]);
+  const [sessionAiReports, setSessionAiReports] = useState<AiIncidentReport[]>([]);
+  const [generatingReportAlertId, setGeneratingReportAlertId] = useState<string | null>(null);
+  const [reportError, setReportError] = useState<string | null>(null);
+  const [scrollIncidentReportId, setScrollIncidentReportId] = useState<string | null>(null);
+  const [reportToast, setReportToast] = useState<{
+    id: number;
+    title: string;
+    detail: string;
+  } | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  const showReportCreatedToast = (report: AiIncidentReport) => {
+    if (toastTimerRef.current) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    setReportToast({
+      id: Date.now(),
+      title: lang === 'en' ? 'AI report created' : 'Тайлан үүслээ',
+      detail: `${report.alert_id} · ${report.detection.camera_id}`,
+    });
+    toastTimerRef.current = window.setTimeout(() => {
+      setReportToast(null);
+      toastTimerRef.current = null;
+    }, 4200);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    };
+  }, []);
 
   // 4. Хуудас ба сонгосон камер / үйл явдал
   const [currentPage, setCurrentPage] = useState<PageKey>(() => {
@@ -638,6 +678,9 @@ function SentinelDashboardApp() {
         setRegisteredCameras([]);
         setSavedReviews([]);
         setUserSessionAlerts([]);
+        setStoredAiReports([]);
+        setSessionAiReports([]);
+        setReportError(null);
         fetchedClipIdsRef.current.clear();
         setLoadingClipIds({});
         if (wasSignedInRef.current) {
@@ -665,9 +708,11 @@ function SentinelDashboardApp() {
     if (!authReady || !uid) return;
     const unsubCams = subscribeUserCameras(uid, setRegisteredCameras);
     const unsubAlerts = subscribeUserAlerts(uid, setSavedReviews);
+    const unsubReports = subscribeUserAiReports(uid, setStoredAiReports);
     return () => {
       unsubCams();
       unsubAlerts();
+      unsubReports();
     };
   }, [authReady, uid]);
 
@@ -1195,11 +1240,19 @@ function SentinelDashboardApp() {
     }
   };
 
-  const handleVideoAnalysisComplete = (newAlert: AlertItem, newClip: VideoClipItem) => {
-    const alertWithClipFlag: AlertItem = user ? { ...newAlert, has_saved_clip: true } : newAlert;
+  const handleVideoAnalysisComplete = (
+    newAlert: AlertItem,
+    newClip: VideoClipItem,
+    generatedReport?: AiIncidentReport
+  ) => {
+    const hasUploadedVideo = Boolean(newClip.video_url);
+    const alertWithClipFlag: AlertItem =
+      user && hasUploadedVideo ? { ...newAlert, has_saved_clip: true } : newAlert;
     if (user) {
       setUserSessionAlerts((prev) => [alertWithClipFlag, ...prev]);
-      fetchedClipIdsRef.current.add(newAlert.alert_id);
+      if (hasUploadedVideo) {
+        fetchedClipIdsRef.current.add(newAlert.alert_id);
+      }
       const ownerUid = user.uid;
       void upsertAlertReviewInDb(
         ownerUid,
@@ -1209,7 +1262,7 @@ function SentinelDashboardApp() {
         alertWithClipFlag.timestamp
       )
         .then(async () => {
-          const frames = newClip.video_url
+          const frames = hasUploadedVideo
             ? await extractKeyframesFromVideoUrl(newClip.video_url, newClip.duration_seconds, 12)
             : [];
           if (frames.length > 0) {
@@ -1229,6 +1282,17 @@ function SentinelDashboardApp() {
         .catch((err) => console.error('Save uploaded alert error:', err));
     } else {
       setBaseAlerts((prev) => [newAlert, ...prev]);
+    }
+    if (generatedReport) {
+      setSessionAiReports((prev) => [
+        generatedReport,
+        ...prev.filter((r) => r.alert_id !== generatedReport.alert_id),
+      ]);
+      if (user) {
+        void saveAiReportInDb(user.uid, generatedReport).catch((err) =>
+          console.error('Save modal AI report error:', err)
+        );
+      }
     }
     setVideoClips((prev) => ({ ...prev, [newClip.clip_id]: newClip }));
     setSelectedAlertId(newAlert.alert_id);
@@ -1288,6 +1352,104 @@ function SentinelDashboardApp() {
           ? `${alertId} шалгалт хадгалагдлаа (${reviewedAt}).`
           : `Saved review for ${alertId} at ${reviewedAt}.`,
     };
+  };
+
+  const aiReports = useMemo<AiIncidentReport[]>(() => {
+    const map = new Map<string, AiIncidentReport>();
+    storedAiReports.forEach((s) => {
+      map.set(s.alertId, {
+        alert_id: s.alertId,
+        title: s.title,
+        event_label: s.eventLabel,
+        ai_summary: s.aiSummary,
+        why_flagged: s.whyFlagged,
+        recommended_actions: s.recommendedActions,
+        disclaimer: s.disclaimer,
+        detection: {
+          alert_id: s.alertId,
+          camera_id: s.cameraId,
+          camera_location: s.cameraLocation || undefined,
+          date: s.date,
+          time: s.time,
+          anomaly_score: s.anomalyScore,
+          risk_level: s.riskLevel,
+          event_duration: s.eventDuration,
+          status: s.status,
+        },
+        language: s.language,
+        model: s.model,
+        generated_at: s.generatedAt,
+      });
+    });
+    sessionAiReports.forEach((r) => {
+      const existing = map.get(r.alert_id);
+      if (!existing || r.generated_at >= existing.generated_at) {
+        map.set(r.alert_id, r);
+      }
+    });
+    return Array.from(map.values()).sort((a, b) =>
+      b.generated_at.localeCompare(a.generated_at)
+    );
+  }, [storedAiReports, sessionAiReports]);
+
+  const storedAiReportDocIdByAlertId = useMemo(() => {
+    const map = new Map<string, string>();
+    storedAiReports.forEach((s) => map.set(s.alertId, s.docId));
+    return map;
+  }, [storedAiReports]);
+
+  const handleGenerateAiReport = async (alert: AlertItem) => {
+    setGeneratingReportAlertId(alert.alert_id);
+    setReportError(null);
+    try {
+      const generated = await generateAiIncidentReport(alert, lang);
+      setSessionAiReports((prev) => [
+        generated,
+        ...prev.filter((r) => r.alert_id !== generated.alert_id),
+      ]);
+      if (user) {
+        try {
+          await saveAiReportInDb(user.uid, generated);
+        } catch (dbErr) {
+          console.error('Save AI report error:', dbErr);
+          setReportError(
+            lang === 'en'
+              ? 'Report generated, but could not save to cloud storage.'
+              : 'Тайлан үүссэн боловч Firestore-д хадгалж чадсангүй.'
+          );
+        }
+      }
+      setScrollIncidentReportId(generated.alert_id);
+      showReportCreatedToast(generated);
+    } catch (err) {
+      setReportError(
+        err instanceof Error
+          ? err.message
+          : lang === 'en'
+            ? 'Failed to generate AI report.'
+            : 'AI тайлан үүсгэхэд алдаа гарлаа.'
+      );
+    } finally {
+      setGeneratingReportAlertId(null);
+    }
+  };
+
+  const handleDeleteAiReport = async (alertId: string) => {
+    setSessionAiReports((prev) => prev.filter((r) => r.alert_id !== alertId));
+    setReportError(null);
+    const docId = storedAiReportDocIdByAlertId.get(alertId);
+    if (user && docId) {
+      try {
+        await deleteAiReportInDb(docId);
+      } catch (err) {
+        console.error('Delete AI report error:', err);
+        setReportError(
+          lang === 'en'
+            ? 'Could not delete report from cloud storage.'
+            : 'Тайланг Firestore-оос устгаж чадсангүй.'
+        );
+      }
+    }
   };
 
   const openPhoneConnect = () => {
@@ -1567,9 +1729,21 @@ function SentinelDashboardApp() {
           <AlertManagementView
             alerts={alerts}
             cameras={cameras}
+            aiReports={aiReports}
+            generatingReportAlertId={generatingReportAlertId}
+            reportError={reportError}
             onOpenUpload={() => setOpenUploadDialog(true)}
             onOpenIncident={handleOpenIncident}
             onSaveReview={handleSaveReview}
+            onGenerateAndOpenReport={(target) => {
+              const existing = aiReports.find((r) => r.alert_id === target.alert_id);
+              handleOpenIncident(target.alert_id, target.camera_id);
+              if (existing) {
+                setScrollIncidentReportId(target.alert_id);
+              } else {
+                void handleGenerateAiReport(target);
+              }
+            }}
           />
         )}
 
@@ -1581,7 +1755,10 @@ function SentinelDashboardApp() {
             loadingClipIds={loadingClipIds}
             scrubSec={scrubSec}
             isPlayingEvidence={isPlayingEvidence}
-            onSelectAlert={setSelectedAlertId}
+            onSelectAlert={(id) => {
+              setSelectedAlertId(id);
+              setReportError(null);
+            }}
             onTogglePlay={() => setIsPlayingEvidence((p) => !p)}
             onResetPlay={() => {
               setIsPlayingEvidence(false);
@@ -1593,6 +1770,19 @@ function SentinelDashboardApp() {
             onBackToAlerts={() => setCurrentPage('alerts')}
             onBackToMonitoring={() => setCurrentPage('monitoring')}
             onOpenUpload={() => setOpenUploadDialog(true)}
+            aiReport={
+              activeAlert
+                ? aiReports.find((r) => r.alert_id === activeAlert.alert_id) ?? null
+                : null
+            }
+            generatingReport={Boolean(
+              activeAlert && generatingReportAlertId === activeAlert.alert_id
+            )}
+            reportError={reportError}
+            onGenerateReport={(target) => void handleGenerateAiReport(target)}
+            onDeleteReport={(id) => void handleDeleteAiReport(id)}
+            scrollToReportAlertId={scrollIncidentReportId}
+            onClearScrollToReport={() => setScrollIncidentReportId(null)}
           />
         )}
 
@@ -1616,7 +1806,14 @@ function SentinelDashboardApp() {
                   : 'Filter incidents by date range, track trends, and export CSV logs'}
               </span>
             </header>
-            <ReportsView alerts={!user ? [...alerts, ...demoReportAlerts] : alerts} />
+            <ReportsView
+              alerts={!user ? [...alerts, ...demoReportAlerts] : alerts}
+              aiReports={aiReports}
+              generatingReportAlertId={generatingReportAlertId}
+              reportError={reportError}
+              onGenerateReport={(target) => void handleGenerateAiReport(target)}
+              onDeleteReport={(id) => void handleDeleteAiReport(id)}
+            />
           </section>
         )}
 
@@ -1844,6 +2041,7 @@ function SentinelDashboardApp() {
         existingAlertsCount={alerts.length}
         onClose={() => setOpenUploadDialog(false)}
         onAnalysisComplete={handleVideoAnalysisComplete}
+        onReportGenerated={showReportCreatedToast}
       />
 
       <AlertPopupModal
@@ -1866,7 +2064,17 @@ function SentinelDashboardApp() {
         onClose={() => {
           setActivePopupAlertId(null);
           setPopupPlayClip(false);
+          setReportError(null);
         }}
+        aiReport={
+          popupAlert ? aiReports.find((r) => r.alert_id === popupAlert.alert_id) ?? null : null
+        }
+        generatingReport={Boolean(
+          popupAlert && generatingReportAlertId === popupAlert.alert_id
+        )}
+        reportError={reportError}
+        onGenerateReport={(target) => void handleGenerateAiReport(target)}
+        onDeleteReport={(id) => void handleDeleteAiReport(id)}
       />
 
       <PhoneConnectModal
@@ -1896,6 +2104,45 @@ function SentinelDashboardApp() {
         onCancel={() => setPendingDeleteCam(null)}
         onConfirm={confirmDeleteCamera}
       />
+
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {reportToast && (
+              <motion.div
+                key={reportToast.id}
+                role="status"
+                aria-live="polite"
+                initial={{ opacity: 0, y: -14, scale: 0.96 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -10, scale: 0.97 }}
+                transition={{ duration: 0.22 }}
+                className="no-print fixed top-20 right-4 sm:right-6 z-[10050] flex items-center gap-3 rounded-[16px] border border-[#b7e1c8] dark:border-[#245238] bg-[#ffffff] dark:bg-[#111713] px-4 py-3 shadow-xl max-w-[calc(100vw-2rem)]"
+              >
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#e9f5ee] dark:bg-[#163021] text-[#237a4b] dark:text-[#5fb477]">
+                  <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+                </span>
+                <div className="min-w-0 pr-1">
+                  <div className="text-xs font-semibold text-[#161616] dark:text-[#efece6]">
+                    {reportToast.title}
+                  </div>
+                  <div className="font-mono-tabular text-[11px] text-[#65635e] dark:text-[#98a69d] truncate">
+                    {reportToast.detail}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setReportToast(null)}
+                  aria-label={lang === 'en' ? 'Dismiss' : 'Хаах'}
+                  className="p-1 rounded-full text-[#65635e] dark:text-[#8e8c87] hover:bg-[#f7f5f0] dark:hover:bg-[#1c231e] hover:text-[#161616] dark:hover:text-[#efece6] transition-colors cursor-pointer shrink-0"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body
+        )}
     </div>
   );
 }

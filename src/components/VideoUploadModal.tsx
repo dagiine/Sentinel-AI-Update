@@ -1,14 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  AlertCircle,
   AlertTriangle,
   Download,
   Eye,
   EyeOff,
+  Loader2,
   Pause,
   Play,
   RotateCcw,
   ShieldCheck,
+  Sparkles,
   Upload,
   Users,
   X,
@@ -20,9 +23,15 @@ import {
   formatNowTimestamp,
 } from '../data/mockData';
 import { useLang } from '../lib/i18n';
-import { analyzeVideo, type PersonAnalysisSummary, type VideoResult } from '../lib/stgNF';
+import {
+  analyzeVideo,
+  type PersonAnalysisSummary,
+  type VideoResult,
+} from '../lib/stgNF';
 import { aiProbToRiskLevel } from '../lib/stgNfEngine';
 import { drawTrackedPosesOverlay, type TrackedPoseFrame } from '../lib/poseEstimatorBrowser';
+import { AiIncidentReport, generateAiIncidentReport } from '../lib/aiReport';
+import { AiReportCard } from './AiReportCard';
 import { RiskBadge } from './Badges';
 
 const TEST_VIDEOS = [
@@ -30,29 +39,33 @@ const TEST_VIDEOS = [
     filename: '01_shelf_concealment.mp4',
     titleMn: 'Тавиураас бараа авч нуух',
     titleEn: 'Shelf concealment',
-    metaMn: '7.5с · AI ~89% · Өндөр',
-    metaEn: '7.5s · AI ~89% · High',
+    metaMn: '7.5с · MP4 · Сэжигтэй жишээ',
+    metaEn: '7.5s · MP4 · Suspicious sample',
+    tone: 'high' as const,
   },
   {
     filename: '02_crouch_pocket_theft.mp4',
     titleMn: 'Бөхийж доод тавиураас авах',
     titleEn: 'Low-shelf crouch & conceal',
-    metaMn: '7.5с · AI ~87% · Өндөр',
-    metaEn: '7.5s · AI ~87% · High',
+    metaMn: '7.5с · MP4 · Сэжигтэй жишээ',
+    metaEn: '7.5s · MP4 · Suspicious sample',
+    tone: 'high' as const,
   },
   {
     filename: '03_multi_person_shoplift.mp4',
     titleMn: 'Олон хүнтэй эгнээ',
     titleEn: 'Multi-person aisle',
-    metaMn: '8.0с · ID 01 ~88% / ID 02 ~51%',
-    metaEn: '8.0s · ID 01 ~88% / ID 02 ~51%',
+    metaMn: '8.0с · MP4 · 2 хүн · Сэжигтэй',
+    metaEn: '8.0s · MP4 · 2 subjects · Suspicious',
+    tone: 'med' as const,
   },
   {
     filename: '04_normal_shopping.mp4',
     titleMn: 'Энгийн худалдан авалт (сэжиггүй)',
     titleEn: 'Normal shopping (no alert)',
-    metaMn: '7.5с · AI ~22% · Бага',
-    metaEn: '7.5s · AI ~22% · Low',
+    metaMn: '7.5с · MP4 · Хэвийн жишээ',
+    metaEn: '7.5s · MP4 · Normal sample',
+    tone: 'low' as const,
   },
 ] as const;
 
@@ -61,7 +74,12 @@ interface Props {
   cameras: CameraItem[];
   existingAlertsCount: number;
   onClose: () => void;
-  onAnalysisComplete: (alert: AlertItem, clip: VideoClipItem) => void;
+  onAnalysisComplete: (
+    alert: AlertItem,
+    clip: VideoClipItem,
+    aiReport?: AiIncidentReport
+  ) => void;
+  onReportGenerated?: (report: AiIncidentReport) => void;
 }
 
 export function VideoUploadModal({
@@ -70,6 +88,7 @@ export function VideoUploadModal({
   existingAlertsCount,
   onClose,
   onAnalysisComplete,
+  onReportGenerated,
 }: Props) {
   const { lang } = useLang();
   const [file, setFile] = useState<File | null>(null);
@@ -87,9 +106,15 @@ export function VideoUploadModal({
   const [selectedPersonId, setSelectedPersonId] = useState<string | null>(null);
   const [loadingSample, setLoadingSample] = useState<string | null>(null);
 
+  const [modalAiReport, setModalAiReport] = useState<AiIncidentReport | null>(null);
+  const [generatingReport, setGeneratingReport] = useState(false);
+  const [reportError, setReportError] = useState<string | null>(null);
+
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const playerSectionRef = useRef<HTMLDivElement | null>(null);
   const overlayCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const draftVideoAlertRef = useRef<{ alert: AlertItem; clip: VideoClipItem } | null>(null);
 
   useEffect(() => {
     if (!file) {
@@ -115,6 +140,10 @@ export function VideoUploadModal({
       setLoopPeakWindow(false);
       setSelectedPersonId(null);
       setLoadingSample(null);
+      setModalAiReport(null);
+      setGeneratingReport(false);
+      setReportError(null);
+      draftVideoAlertRef.current = null;
     }
     return () => abortRef.current?.abort();
   }, [open]);
@@ -226,9 +255,10 @@ export function VideoUploadModal({
     }
   };
 
-  const runAnalysis = async () => {
-    if (!file) return;
-    if (file.size > 120 * 1024 * 1024) {
+  const runAnalysis = async (overrideFile?: File) => {
+    const targetFile = overrideFile ?? file;
+    if (!targetFile) return;
+    if (targetFile.size > 120 * 1024 * 1024) {
       setError(
         lang === 'en'
           ? 'Video exceeds 120 MB limit. Please trim or compress the clip.'
@@ -241,13 +271,16 @@ export function VideoUploadModal({
     setBusy(true);
     setError('');
     setResult(null);
+    setModalAiReport(null);
+    setReportError(null);
+    draftVideoAlertRef.current = null;
     setProgressPct(4);
     setProgressStage(
       lang === 'en' ? 'Preparing Pose + Dec04_1858…' : 'Pose + Dec04_1858 бэлдэж байна…'
     );
     try {
-      const ext = file.name.split('.').pop()?.toLowerCase() || 'mp4';
-      const value = await analyzeVideo(file, ext, controller.signal, (pct, stage) => {
+      const ext = targetFile.name.split('.').pop()?.toLowerCase() || 'mp4';
+      const value = await analyzeVideo(targetFile, ext, controller.signal, (pct, stage) => {
         setProgressPct(pct);
         setProgressStage(stage);
       });
@@ -267,11 +300,14 @@ export function VideoUploadModal({
     }
   };
 
-  const loadTestVideo = async (filename: string) => {
+  const loadTestVideo = async (filename: string, autoAnalyze = false) => {
     if (busy || loadingSample) return;
     setLoadingSample(filename);
     setError('');
     setResult(null);
+    setModalAiReport(null);
+    setReportError(null);
+    draftVideoAlertRef.current = null;
     setCurrentTime(0);
     setSelectedPersonId(null);
     try {
@@ -286,15 +322,26 @@ export function VideoUploadModal({
       const blob = await res.blob();
       const sampleFile = new File([blob], filename, { type: blob.type || 'video/mp4' });
       setFile(sampleFile);
+      setLoadingSample(null);
+      window.setTimeout(() => {
+        playerSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        if (!autoAnalyze) {
+          void videoRef.current?.play().catch(() => undefined);
+        }
+      }, 90);
+      if (autoAnalyze) {
+        await runAnalysis(sampleFile);
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
-    } finally {
       setLoadingSample(null);
     }
   };
 
-  const handleSaveAsIncident = () => {
-    if (!result || !file) return;
+  const buildVideoAlertDraft = (): { alert: AlertItem; clip: VideoClipItem } | null => {
+    if (!result || !file) return null;
+    if (draftVideoAlertRef.current) return draftVideoAlertRef.current;
+
     const cam = cameras[0];
     const camId = cam?.camera_id || 'CAM-01';
     const camLoc = cam?.location || 'Байршуулсан бичлэг';
@@ -365,7 +412,38 @@ export function VideoUploadModal({
       review_history: [],
     };
 
-    onAnalysisComplete(newAlert, newClip);
+    const draft = { alert: newAlert, clip: newClip };
+    draftVideoAlertRef.current = draft;
+    return draft;
+  };
+
+  const handleGenerateModalReport = async () => {
+    const targetAlert = buildVideoAlertDraft()?.alert ?? null;
+    if (!targetAlert || generatingReport) return;
+
+    setGeneratingReport(true);
+    setReportError(null);
+    try {
+      const report = await generateAiIncidentReport(targetAlert, lang);
+      setModalAiReport(report);
+      onReportGenerated?.(report);
+    } catch (err) {
+      setReportError(
+        err instanceof Error
+          ? err.message
+          : lang === 'en'
+            ? 'Could not generate AI report. Please try again.'
+            : 'AI тайлан үүсгэж чадсангүй. Дахин оролдоно уу.'
+      );
+    } finally {
+      setGeneratingReport(false);
+    }
+  };
+
+  const handleSaveAsIncident = () => {
+    const draft = buildVideoAlertDraft();
+    if (!draft) return;
+    onAnalysisComplete(draft.alert, draft.clip, modalAiReport ?? undefined);
   };
 
   if (!open || typeof document === 'undefined') return null;
@@ -390,7 +468,7 @@ export function VideoUploadModal({
           : 'Бичлэгнээс сэжигтэй үйлдэл илрүүлэх'
       }
     >
-      <div className="w-full max-w-[540px] max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-2.5rem)] overflow-y-auto rounded-[24px] border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] text-[#161616] dark:text-[#efece6] p-4 sm:p-5 space-y-3.5 shadow-2xl">
+      <div className="w-full max-w-[600px] max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-2.5rem)] overflow-y-auto rounded-[24px] border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] text-[#161616] dark:text-[#efece6] p-4 sm:p-5 space-y-3.5 shadow-2xl">
         {/* Header — no left icon, no subtitle */}
         <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[#e7e4de] dark:border-[#262523]">
           <h2 className="text-sm sm:text-base font-semibold tracking-[-0.02em] truncate">
@@ -432,6 +510,9 @@ export function VideoUploadModal({
                 const next = e.target.files?.[0] ?? null;
                 setFile(next);
                 setResult(null);
+                setModalAiReport(null);
+                setReportError(null);
+                draftVideoAlertRef.current = null;
                 setError('');
                 setCurrentTime(0);
                 setSelectedPersonId(null);
@@ -445,7 +526,7 @@ export function VideoUploadModal({
               type="button"
               disabled={!file || busy}
               onClick={() => void runAnalysis()}
-              className="flex-1 rounded-full bg-[#161616] text-[#efece6] dark:bg-[#efece6] dark:text-[#161616] hover:opacity-90 disabled:opacity-45 py-2.5 px-4 text-xs font-semibold transition-opacity cursor-pointer"
+              className="flex-1 rounded-full bg-[#161616] text-[#efece6] dark:bg-[#efece6] dark:text-[#161616] hover:bg-[#2a2926] dark:hover:bg-white hover:-translate-y-0.5 hover:shadow-md active:translate-y-0 active:scale-[0.98] disabled:opacity-45 disabled:hover:translate-y-0 disabled:hover:shadow-none py-2.5 px-4 text-xs font-semibold transition-all duration-200 cursor-pointer"
             >
               {busy
                 ? lang === 'en'
@@ -462,7 +543,7 @@ export function VideoUploadModal({
                 setBusy(false);
                 onClose();
               }}
-              className="rounded-full border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] hover:border-[#8e8c87] text-[#161616] dark:text-[#efece6] py-2.5 px-4 text-xs font-semibold transition-colors cursor-pointer shrink-0"
+              className="rounded-full border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] hover:border-[#8e8c87] hover:-translate-y-0.5 hover:shadow-sm active:translate-y-0 active:scale-[0.98] text-[#161616] dark:text-[#efece6] py-2.5 px-4 text-xs font-semibold transition-all duration-200 cursor-pointer shrink-0"
             >
               {lang === 'en' ? 'Cancel' : 'Болих'}
             </button>
@@ -492,43 +573,68 @@ export function VideoUploadModal({
             </div>
           )}
 
-          {/* Built-in test-video clips */}
+          {/* All 4 real MP4 test videos */}
           <div className="pt-2 border-t border-[#e7e4de] dark:border-[#262523] space-y-2">
             <div className="flex items-baseline justify-between gap-2">
               <span className="text-[11px] font-semibold text-[#161616] dark:text-[#efece6]">
-                {lang === 'en' ? 'Test Videos (test-video)' : 'Туршилтын бичлэгүүд (test-video)'}
+                {lang === 'en' ? 'Test Videos (MP4)' : 'Туршилтын бичлэгүүд (MP4)'}
               </span>
               <span className="text-[10px] text-[#65635e] dark:text-[#8e8c87]">
-                {lang === 'en' ? 'Simulated CCTV clips' : 'CCTV загвар бичлэг'}
+                {lang === 'en'
+                  ? 'Click any sample to load video'
+                  : 'Дарахад доорх MP4 тоглуулагчид гарна'}
               </span>
             </div>
             <div className="space-y-1.5">
               {TEST_VIDEOS.map((tv) => {
                 const isSelected = file?.name === tv.filename;
                 const isLoading = loadingSample === tv.filename;
+                const tagClass =
+                  tv.tone === 'high'
+                    ? 'bg-[#fdecec] text-[#b42318] dark:bg-[#3a1615] dark:text-[#f89b94]'
+                    : tv.tone === 'med'
+                      ? 'bg-[#fef7e0] text-[#8a5d0e] dark:bg-[#33270e] dark:text-[#f0d97a]'
+                      : 'bg-[#eaf7ef] text-[#1f6b41] dark:bg-[#10291b] dark:text-[#6fd193]';
+                const tagLabel =
+                  tv.tone === 'low'
+                    ? lang === 'en'
+                      ? 'Normal'
+                      : 'Хэвийн'
+                    : lang === 'en'
+                      ? 'Suspicious'
+                      : 'Сэжигтэй';
                 return (
                   <div
                     key={tv.filename}
-                    className={`flex items-center justify-between gap-2 rounded-[12px] border px-3 py-2 text-[11px] transition-colors ${
+                    onClick={() => void loadTestVideo(tv.filename, false)}
+                    className={`flex items-center justify-between gap-2 rounded-[12px] border px-3 py-2 text-[11px] transition-all duration-200 cursor-pointer ${
                       isSelected
-                        ? 'border-[#161616] dark:border-[#a5efd9] bg-[#ffffff] dark:bg-[#111110]'
-                        : 'border-[#e7e4de] dark:border-[#262523] bg-[#ffffff] dark:bg-[#111110]'
+                        ? 'border-[#161616] dark:border-[#a5efd9] bg-[#ffffff] dark:bg-[#111110] ring-1 ring-[#161616]/10 dark:ring-[#a5efd9]/20'
+                        : 'border-[#e7e4de] dark:border-[#262523] bg-[#ffffff] dark:bg-[#111110] hover:border-[#8e8c87]'
                     }`}
                   >
                     <div className="min-w-0">
-                      <div className="font-semibold text-[#161616] dark:text-[#efece6] truncate">
-                        {lang === 'en' ? tv.titleEn : tv.titleMn}
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-semibold text-[#161616] dark:text-[#efece6] truncate">
+                          {lang === 'en' ? tv.titleEn : tv.titleMn}
+                        </span>
+                        <span className={`rounded px-1.5 py-0.5 text-[9.5px] font-semibold shrink-0 ${tagClass}`}>
+                          {tagLabel}
+                        </span>
                       </div>
                       <div className="font-mono-tabular text-[10px] text-[#65635e] dark:text-[#8e8c87] truncate">
                         {tv.filename} · {lang === 'en' ? tv.metaEn : tv.metaMn}
                       </div>
                     </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
+                    <div
+                      className="flex items-center gap-1.5 shrink-0"
+                      onClick={(e) => e.stopPropagation()}
+                    >
                       <button
                         type="button"
                         disabled={busy || Boolean(loadingSample)}
-                        onClick={() => void loadTestVideo(tv.filename)}
-                        className="rounded-full border border-[#d7d3ca] dark:border-[#302f2f] bg-[#f7f5f0] dark:bg-[#161616] hover:border-[#161616] dark:hover:border-[#a5efd9] px-2.5 py-1 text-[10.5px] font-semibold text-[#161616] dark:text-[#efece6] disabled:opacity-50 inline-flex items-center gap-1 cursor-pointer"
+                        onClick={() => void loadTestVideo(tv.filename, false)}
+                        className="rounded-full border border-[#d7d3ca] dark:border-[#302f2f] bg-[#f7f5f0] dark:bg-[#161616] hover:border-[#161616] dark:hover:border-[#a5efd9] hover:-translate-y-0.5 px-2.5 py-1 text-[10.5px] font-semibold text-[#161616] dark:text-[#efece6] disabled:opacity-50 inline-flex items-center gap-1 transition-all duration-200 cursor-pointer"
                       >
                         <Play className="w-2.5 h-2.5" />
                         {isLoading
@@ -539,11 +645,19 @@ export function VideoUploadModal({
                             ? 'Watch'
                             : 'Үзэх'}
                       </button>
+                      <button
+                        type="button"
+                        disabled={busy || Boolean(loadingSample)}
+                        onClick={() => void loadTestVideo(tv.filename, true)}
+                        className="rounded-full bg-[#161616] text-[#efece6] dark:bg-[#efece6] dark:text-[#161616] hover:bg-[#2a2926] dark:hover:bg-white hover:-translate-y-0.5 hover:shadow-sm px-2.5 py-1 text-[10.5px] font-semibold disabled:opacity-50 transition-all duration-200 cursor-pointer"
+                      >
+                        {lang === 'en' ? 'Analyze' : 'Шинжлэх'}
+                      </button>
                       <a
                         href={`/test-video/${tv.filename}`}
                         download={tv.filename}
                         aria-label={`${lang === 'en' ? 'Download' : 'Татах'} ${tv.filename}`}
-                        className="rounded-full border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] hover:border-[#8e8c87] p-1.5 text-[#65635e] dark:text-[#bfbcb7] inline-flex items-center justify-center"
+                        className="rounded-full border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] hover:border-[#8e8c87] hover:-translate-y-0.5 p-1.5 text-[#65635e] dark:text-[#bfbcb7] inline-flex items-center justify-center transition-all duration-200"
                       >
                         <Download className="w-3 h-3" />
                       </a>
@@ -557,7 +671,10 @@ export function VideoUploadModal({
 
         {/* Video Player + Pose Skeleton & Keypoint Coordinate Overlay */}
         {previewUrl && (
-          <div className="rounded-[16px] border border-[#e7e4de] dark:border-[#262523] bg-[#f7f5f0] dark:bg-[#161616] overflow-hidden">
+          <div
+            ref={playerSectionRef}
+            className="rounded-[16px] border border-[#e7e4de] dark:border-[#262523] bg-[#f7f5f0] dark:bg-[#161616] overflow-hidden scroll-mt-3"
+          >
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#e7e4de] dark:border-[#262523] px-3 py-2 text-xs">
               <div className="flex items-center gap-2 font-mono-tabular">
                 <span className="font-semibold">
@@ -887,39 +1004,91 @@ export function VideoUploadModal({
               </div>
             </div>
 
-            {/* Footer Buttons */}
-            <div className="flex gap-2.5 pt-1">
-              <button
-                type="button"
-                onClick={handleSaveAsIncident}
-                className="flex-1 rounded-full bg-[#161616] text-[#efece6] dark:bg-[#efece6] dark:text-[#161616] hover:opacity-90 py-2.5 px-4 text-xs font-semibold transition-opacity cursor-pointer"
-              >
-                {lang === 'en' ? 'Create Alert & Inspect ±5s' : 'Анхааруулга үүсгэж шалгах'}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const exportPayload = {
-                    ...result,
-                    frame_poses_count: Object.keys(result.frame_poses).length,
-                  };
-                  const url = URL.createObjectURL(
-                    new Blob([JSON.stringify(exportPayload, null, 2)], {
-                      type: 'application/json',
-                    })
-                  );
-                  const a = document.createElement('a');
-                  a.href = url;
-                  a.download = `stg-nf-${file?.name || 'analysis'}.json`;
-                  a.click();
-                  setTimeout(() => URL.revokeObjectURL(url), 1000);
-                }}
-                aria-label={lang === 'en' ? 'Export JSON' : 'JSON татах'}
-                className="rounded-full border border-[#d7d3ca] dark:border-[#302f2f] bg-[#f7f5f0] dark:bg-[#161616] hover:border-[#8e8c87] py-2.5 px-4 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>JSON</span>
-              </button>
+            {/* Footer Buttons + In-Modal Gemini AI Report */}
+            <div className="space-y-2.5 pt-1">
+              <div className="flex flex-col sm:flex-row gap-2">
+                <button
+                  type="button"
+                  disabled={generatingReport}
+                  onClick={() => void handleGenerateModalReport()}
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-full bg-[#161616] text-[#efece6] dark:bg-[#efece6] dark:text-[#161616] hover:bg-[#2a2926] dark:hover:bg-white hover:-translate-y-0.5 hover:shadow-md active:translate-y-0 active:scale-[0.98] disabled:opacity-55 disabled:hover:translate-y-0 disabled:hover:shadow-none py-2.5 px-4 text-xs font-semibold transition-all duration-200 cursor-pointer"
+                >
+                  {generatingReport ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>
+                        {lang === 'en' ? 'Generating AI Report…' : 'AI тайлан үүсгэж байна…'}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="w-3.5 h-3.5" />
+                      <span>
+                        {modalAiReport
+                          ? lang === 'en'
+                            ? 'Regenerate AI Report'
+                            : 'AI тайлан дахин үүсгэх'
+                          : lang === 'en'
+                            ? 'Generate AI Report (Gemini)'
+                            : 'AI тайлан үүсгэх (Gemini)'}
+                      </span>
+                    </>
+                  )}
+                </button>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={handleSaveAsIncident}
+                    className="flex-1 sm:flex-none rounded-full border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] hover:border-[#161616]/40 dark:hover:border-[#8e8c87] hover:-translate-y-0.5 hover:shadow-sm active:translate-y-0 active:scale-[0.98] py-2.5 px-4 text-xs font-semibold text-[#161616] dark:text-[#efece6] transition-all duration-200 cursor-pointer whitespace-nowrap"
+                  >
+                    {lang === 'en' ? 'Create Alert ±5s' : 'Анхааруулга үүсгэж шалгах'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const exportPayload = {
+                        ...result,
+                        frame_poses_count: Object.keys(result.frame_poses).length,
+                      };
+                      const url = URL.createObjectURL(
+                        new Blob([JSON.stringify(exportPayload, null, 2)], {
+                          type: 'application/json',
+                        })
+                      );
+                      const a = document.createElement('a');
+                      a.href = url;
+                      a.download = `stg-nf-${file?.name || 'analysis'}.json`;
+                      a.click();
+                      setTimeout(() => URL.revokeObjectURL(url), 1000);
+                    }}
+                    aria-label={lang === 'en' ? 'Export JSON' : 'JSON татах'}
+                    className="rounded-full border border-[#d7d3ca] dark:border-[#302f2f] bg-[#f7f5f0] dark:bg-[#161616] hover:border-[#8e8c87] hover:-translate-y-0.5 hover:shadow-sm active:translate-y-0 active:scale-[0.98] py-2.5 px-3.5 text-xs font-semibold inline-flex items-center gap-1.5 transition-all duration-200 cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>JSON</span>
+                  </button>
+                </div>
+              </div>
+
+              {reportError && (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2 rounded-[12px] border border-[#f5c2c0] bg-[#fef3f2] dark:border-[#5e2926] dark:bg-[#231211] px-3 py-2 text-xs text-[#b42318] dark:text-[#f89b94]"
+                >
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                  <span>{reportError}</span>
+                </div>
+              )}
+
+              {modalAiReport && (
+                <AiReportCard
+                  report={modalAiReport}
+                  compact
+                  regenerating={generatingReport}
+                  onRegenerate={() => void handleGenerateModalReport()}
+                  onDelete={() => setModalAiReport(null)}
+                />
+              )}
             </div>
           </div>
         )}

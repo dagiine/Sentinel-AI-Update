@@ -227,16 +227,41 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
 
             <div className="space-y-3">
-              <input
-                type="range"
-                min={0.35}
-                max={0.85}
-                step={0.02}
-                value={liveAiThreshold}
-                onChange={(e) => onChangeLiveAiThreshold(Number(e.target.value))}
-                aria-label={lang === 'en' ? 'AI Alert Level' : 'AI анхааруулгын түвшин'}
-                className="w-full accent-[#161616] dark:accent-[#a5efd9] cursor-pointer"
-              />
+              <div className="space-y-2 pt-7">
+                <div className="relative flex items-center">
+                  {/* Live percentage bubble directly tracking the slider thumb */}
+                  <div
+                    style={{
+                      left: `calc(${thresholdPct}% + ${(0.5 - liveAiThreshold) * 16}px)`,
+                    }}
+                    className="pointer-events-none absolute -top-7 -translate-x-1/2 rounded-md bg-[#161616] text-[#efece6] dark:bg-[#a5efd9] dark:text-[#040503] px-2 py-0.5 font-mono-tabular text-[11px] font-bold shadow-sm transition-[left] duration-75"
+                  >
+                    {thresholdPct}%
+                  </div>
+                  {/* Filled track background */}
+                  <div className="pointer-events-none absolute inset-x-0 h-1.5 rounded-full bg-[#e7e4de] dark:bg-[#262523] overflow-hidden">
+                    <div
+                      style={{ width: `${thresholdPct}%` }}
+                      className="h-full rounded-full bg-[#161616] dark:bg-[#a5efd9] transition-[width] duration-75"
+                    />
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.01}
+                    value={Math.min(1, Math.max(0, liveAiThreshold))}
+                    onChange={(e) => onChangeLiveAiThreshold(Number(e.target.value))}
+                    aria-label={lang === 'en' ? 'AI Alert Level' : 'AI анхааруулгын түвшин'}
+                    className="relative z-10 w-full appearance-none bg-transparent cursor-pointer [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:h-4 [&::-webkit-slider-thumb]:w-4 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-[#161616] dark:[&::-webkit-slider-thumb]:bg-[#a5efd9] [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-white dark:[&::-webkit-slider-thumb]:border-[#111110] [&::-webkit-slider-thumb]:shadow-md [&::-webkit-slider-thumb]:transition-transform hover:[&::-webkit-slider-thumb]:scale-110 [&::-moz-range-thumb]:h-4 [&::-moz-range-thumb]:w-4 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:bg-[#161616] dark:[&::-moz-range-thumb]:bg-[#a5efd9] [&::-moz-range-thumb]:border-2 [&::-moz-range-thumb]:border-white dark:[&::-moz-range-thumb]:border-[#111110]"
+                  />
+                </div>
+                <div className="flex items-center justify-between font-mono-tabular text-[11px] font-medium text-[#65635e] dark:text-[#8e8c87]">
+                  <span>0%</span>
+                  <span>50%</span>
+                  <span>100%</span>
+                </div>
+              </div>
               <div className="space-y-2 text-[11px] leading-relaxed">
                 {THRESHOLD_PRESETS.map((preset) => {
                   const isActive = activePresetValue === preset.value;

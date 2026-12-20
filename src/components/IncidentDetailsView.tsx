@@ -1,7 +1,9 @@
-import React from 'react';
-import { Upload } from 'lucide-react';
+import React, { useEffect, useRef } from 'react';
+import { AlertCircle, Loader2, Sparkles, Upload } from 'lucide-react';
 import { AlertItem, ReviewStatus, VideoClipItem } from '../data/mockData';
+import { AiIncidentReport } from '../lib/aiReport';
 import { trDisclaimer, trReviewStatus, trText, useLang } from '../lib/i18n';
+import { AiReportCard } from './AiReportCard';
 import { getRiskTextClass, RiskBadge, StatusBadge } from './Badges';
 import { ReviewSection } from './ReviewSection';
 import { VideoClipPlayer } from './VideoClipPlayer';
@@ -26,6 +28,13 @@ interface IncidentDetailsViewProps {
   onBackToAlerts: () => void;
   onBackToMonitoring: () => void;
   onOpenUpload: () => void;
+  aiReport?: AiIncidentReport | null;
+  generatingReport?: boolean;
+  reportError?: string | null;
+  onGenerateReport?: (alert: AlertItem) => void;
+  onDeleteReport?: (alertId: string) => void;
+  scrollToReportAlertId?: string | null;
+  onClearScrollToReport?: () => void;
 }
 
 export const IncidentDetailsView: React.FC<IncidentDetailsViewProps> = ({
@@ -44,8 +53,30 @@ export const IncidentDetailsView: React.FC<IncidentDetailsViewProps> = ({
   onBackToAlerts,
   onBackToMonitoring,
   onOpenUpload,
+  aiReport = null,
+  generatingReport = false,
+  reportError = null,
+  onGenerateReport,
+  onDeleteReport,
+  scrollToReportAlertId = null,
+  onClearScrollToReport,
 }) => {
   const { lang } = useLang();
+  const reportSectionRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!scrollToReportAlertId || !activeAlert || !aiReport) return;
+    if (
+      activeAlert.alert_id === scrollToReportAlertId &&
+      aiReport.alert_id === scrollToReportAlertId
+    ) {
+      const timer = window.setTimeout(() => {
+        reportSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 90);
+      onClearScrollToReport?.();
+      return () => window.clearTimeout(timer);
+    }
+  }, [scrollToReportAlertId, activeAlert, aiReport, onClearScrollToReport]);
 
   if (!activeAlert) {
     return (
@@ -63,7 +94,7 @@ export const IncidentDetailsView: React.FC<IncidentDetailsViewProps> = ({
             <button
               type="button"
               onClick={onOpenUpload}
-              className="rounded-full bg-[#161616] text-[#efece6] dark:bg-[#efece6] dark:text-[#161616] px-4 py-2 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              className="rounded-full bg-[#161616] text-[#efece6] dark:bg-[#efece6] dark:text-[#161616] hover:bg-[#2a2926] dark:hover:bg-white hover:-translate-y-0.5 hover:shadow-md active:translate-y-0 active:scale-[0.98] px-4 py-2 text-xs font-semibold inline-flex items-center gap-1.5 transition-all duration-200 cursor-pointer"
             >
               <Upload className="w-3.5 h-3.5" />
               <span>{lang === 'en' ? 'Analyze Video' : 'Бичлэг шалгах'}</span>
@@ -71,7 +102,7 @@ export const IncidentDetailsView: React.FC<IncidentDetailsViewProps> = ({
             <button
               type="button"
               onClick={onBackToMonitoring}
-              className="rounded-full border border-[#d7d3ca] dark:border-[#302f2f] bg-[#f7f5f0] dark:bg-[#161616] px-4 py-2 text-xs font-semibold text-[#161616] dark:text-[#efece6] cursor-pointer"
+              className="rounded-full border border-[#d7d3ca] dark:border-[#302f2f] bg-[#f7f5f0] dark:bg-[#161616] hover:bg-[#ffffff] dark:hover:bg-[#1f1e1c] hover:border-[#161616]/40 dark:hover:border-[#8e8c87] hover:-translate-y-0.5 hover:shadow-sm active:translate-y-0 active:scale-[0.98] px-4 py-2 text-xs font-semibold text-[#161616] dark:text-[#efece6] transition-all duration-200 cursor-pointer"
             >
               {lang === 'en' ? 'Back to Live Monitoring' : 'Хяналт руу буцах'}
             </button>
@@ -97,7 +128,7 @@ export const IncidentDetailsView: React.FC<IncidentDetailsViewProps> = ({
         <button
           type="button"
           onClick={onBackToAlerts}
-          className="rounded-full border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#161616] hover:border-[#8e8c87] px-4 py-2 text-xs font-semibold text-[#161616] dark:text-[#efece6] transition-colors cursor-pointer"
+          className="rounded-full border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#161616] hover:border-[#161616]/50 dark:hover:border-[#8e8c87] hover:-translate-y-0.5 hover:shadow-sm active:translate-y-0 active:scale-[0.98] px-4 py-2 text-xs font-semibold text-[#161616] dark:text-[#efece6] transition-all duration-200 cursor-pointer"
         >
           {lang === 'en' ? '← Back to Incident Log' : '← Анхааруулга руу буцах'}
         </button>
@@ -162,12 +193,43 @@ export const IncidentDetailsView: React.FC<IncidentDetailsViewProps> = ({
         </section>
 
         <aside aria-label={lang === 'en' ? 'Incident Details & Timeline' : 'Үйл явдлын дэлгэрэнгүй'} className="lg:col-span-5 space-y-4">
+          <section className="rounded-[20px] border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] p-4 space-y-2.5">
+            <h2 className="text-sm font-semibold text-[#161616] dark:text-[#efece6] pb-2 border-b border-[#e7e4de] dark:border-[#262523]">
+              {lang === 'en'
+                ? 'AI Summary & Event Timeline'
+                : 'AI тайлбар ба бичлэгийн цагийн дараалал'}
+            </h2>
+            <p className="text-xs text-[#5e5c57] dark:text-[#bfbcb7] leading-relaxed">
+              {trText(activeAlert.genai_explanation, lang)}
+            </p>
+            <div className="pt-2.5 border-t border-[#e7e4de] dark:border-[#262523] space-y-1.5 text-xs text-[#5e5c57] dark:text-[#bfbcb7]">
+              <div>
+                <span className="font-mono-tabular font-semibold text-[#161616] dark:text-[#efece6]">
+                  {lang === 'en' ? '-5.0s – 0.0s:' : '-5.0с – 0.0с:'}
+                </span>{' '}
+                {lang === 'en' ? 'Approach & context' : 'Үйл явдлын өмнөх хэсэг'}
+              </div>
+              <div>
+                <span className="font-mono-tabular font-semibold text-[#ba3d2c] dark:text-[#ed5145]">
+                  {lang === 'en' ? '0.0s – 3.0s:' : '0.0с – 3.0с:'}
+                </span>{' '}
+                {lang === 'en' ? 'Suspicious action flagged' : 'Сэжигтэй хөдөлгөөн илэрсэн хэсэг'}
+              </div>
+              <div>
+                <span className="font-mono-tabular font-semibold text-[#161616] dark:text-[#efece6]">
+                  {lang === 'en' ? '3.0s – +5.0s:' : '3.0с – +5.0с:'}
+                </span>{' '}
+                {lang === 'en' ? 'Follow-through & exit' : 'Үйл явдлын дараах хэсэг'}
+              </div>
+            </div>
+          </section>
+
           <section className="rounded-[20px] border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] p-4 space-y-3">
             <div className="flex items-center justify-between pb-2.5 border-b border-[#e7e4de] dark:border-[#262523]">
               <h2 className="text-sm font-semibold text-[#161616] dark:text-[#efece6]">
                 {lang === 'en' ? 'Incident Details' : 'Үйл явдлын мэдээлэл'}
               </h2>
-              <div className="flex gap-3">
+              <div className="flex gap-2">
                 <RiskBadge risk={activeAlert.risk_level} />
                 <StatusBadge status={activeAlert.review_status} />
               </div>
@@ -240,43 +302,81 @@ export const IncidentDetailsView: React.FC<IncidentDetailsViewProps> = ({
                 {trText(activeAlert.movement_features.movement_duration, lang)}
               </div>
             </div>
+
+            {onGenerateReport && (
+              <div className="no-print pt-3 border-t border-[#e7e4de] dark:border-[#262523] space-y-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-[#161616] dark:text-[#efece6] flex items-center gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5 text-[#65635e] dark:text-[#8e8c87]" />
+                      <span>
+                        {lang === 'en' ? 'AI Report (Gemini)' : 'AI тайлан үүсгэх (Gemini)'}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-[11px] leading-relaxed text-[#65635e] dark:text-[#8e8c87]">
+                      {lang === 'en'
+                        ? 'Create a short, easy-to-read summary and download it as PDF.'
+                        : 'Хэн ч уншаад шууд ойлгох энгийн тайлан үүсгэж, PDF болгон татна.'}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={generatingReport}
+                  onClick={() => onGenerateReport(activeAlert)}
+                  className="w-full rounded-full bg-[#161616] text-[#efece6] dark:bg-[#efece6] dark:text-[#161616] hover:bg-[#2a2926] dark:hover:bg-white hover:-translate-y-0.5 hover:shadow-md active:translate-y-0 active:scale-[0.98] disabled:opacity-50 disabled:hover:translate-y-0 disabled:hover:shadow-none px-4 py-2.5 text-xs font-semibold inline-flex items-center justify-center gap-2 transition-all duration-200 cursor-pointer"
+                >
+                  {generatingReport ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>{lang === 'en' ? 'Generating...' : 'Тайлан үүсгэж байна...'}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="w-3.5 h-3.5" />
+                      <span>
+                        {aiReport
+                          ? lang === 'en'
+                            ? 'Regenerate AI Report'
+                            : 'AI тайлан дахин үүсгэх'
+                          : lang === 'en'
+                            ? 'Generate AI Report'
+                            : 'AI тайлан үүсгэх'}
+                      </span>
+                    </>
+                  )}
+                </button>
+                {reportError && (
+                  <div className="flex items-start gap-2 rounded-[12px] border border-[#f5c2c0] bg-[#fef3f2] dark:border-[#5e2926] dark:bg-[#231211] px-3 py-2 text-[11px] text-[#b42318] dark:text-[#f89b94]">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                    <span>{reportError}</span>
+                  </div>
+                )}
+              </div>
+            )}
+
             <p className="text-[11px] text-[#65635e] dark:text-[#8e8c87] bg-[#f7f5f0] dark:bg-[#161616] border border-[#e7e4de] dark:border-[#262523] rounded-[12px] px-3 py-2">
               {trDisclaimer(lang)}
             </p>
           </section>
-
-          <section className="rounded-[20px] border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] p-4 space-y-2.5">
-            <h2 className="text-sm font-semibold text-[#161616] dark:text-[#efece6] pb-2 border-b border-[#e7e4de] dark:border-[#262523]">
-              {lang === 'en'
-                ? 'AI Summary & Event Timeline'
-                : 'AI тайлбар ба бичлэгийн цагийн дараалал'}
-            </h2>
-            <p className="text-xs text-[#5e5c57] dark:text-[#bfbcb7] leading-relaxed">
-              {trText(activeAlert.genai_explanation, lang)}
-            </p>
-            <div className="pt-2.5 border-t border-[#e7e4de] dark:border-[#262523] space-y-1.5 text-xs text-[#5e5c57] dark:text-[#bfbcb7]">
-              <div>
-                <span className="font-mono-tabular font-semibold text-[#161616] dark:text-[#efece6]">
-                  {lang === 'en' ? '-5.0s – 0.0s:' : '-5.0с – 0.0с:'}
-                </span>{' '}
-                {lang === 'en' ? 'Approach & context' : 'Үйл явдлын өмнөх хэсэг'}
-              </div>
-              <div>
-                <span className="font-mono-tabular font-semibold text-[#ba3d2c] dark:text-[#ed5145]">
-                  {lang === 'en' ? '0.0s – 3.0s:' : '0.0с – 3.0с:'}
-                </span>{' '}
-                {lang === 'en' ? 'Suspicious action flagged' : 'Хөдөлгөөний хэв маяг илэрсэн хэсэг'}
-              </div>
-              <div>
-                <span className="font-mono-tabular font-semibold text-[#161616] dark:text-[#efece6]">
-                  {lang === 'en' ? '3.0s – +5.0s:' : '3.0с – +5.0с:'}
-                </span>{' '}
-                {lang === 'en' ? 'Follow-through & exit' : 'Үйл явдлын дараах хэсэг'}
-              </div>
-            </div>
-          </section>
         </aside>
       </div>
+
+      {onGenerateReport && aiReport && (
+        <section
+          ref={reportSectionRef}
+          aria-label={lang === 'en' ? 'AI Incident Report (Gemini)' : 'AI тайлан (Gemini)'}
+          className="space-y-3 scroll-mt-6"
+        >
+          <AiReportCard
+            report={aiReport}
+            printable
+            regenerating={generatingReport}
+            onRegenerate={() => onGenerateReport(activeAlert)}
+            onDelete={onDeleteReport ? () => onDeleteReport(activeAlert.alert_id) : undefined}
+          />
+        </section>
+      )}
 
       <section aria-label={lang === 'en' ? 'Recent Incidents' : 'Өмнөх сэжигтэй үйл явдлууд'} className="pt-4 border-t border-[#d7d3ca] dark:border-[#262523]">
         <div className="flex justify-between items-baseline mb-3">

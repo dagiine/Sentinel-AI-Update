@@ -203,6 +203,114 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidAiReport(data) {
+      return data.keys().hasAll([
+          'ownerUid',
+          'alertId',
+          'cameraId',
+          'cameraLocation',
+          'date',
+          'time',
+          'anomalyScore',
+          'riskLevel',
+          'eventDuration',
+          'status',
+          'title',
+          'eventLabel',
+          'aiSummary',
+          'whyFlagged',
+          'recommendedActions',
+          'disclaimer',
+          'language',
+          'model',
+          'generatedAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerUid',
+          'alertId',
+          'cameraId',
+          'cameraLocation',
+          'date',
+          'time',
+          'anomalyScore',
+          'riskLevel',
+          'eventDuration',
+          'status',
+          'title',
+          'eventLabel',
+          'aiSummary',
+          'whyFlagged',
+          'recommendedActions',
+          'disclaimer',
+          'language',
+          'model',
+          'generatedAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerUid is string
+        && data.ownerUid.size() >= 1
+        && data.ownerUid.size() <= 128
+        && data.ownerUid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.ownerUid == request.auth.uid
+        && data.alertId is string
+        && data.alertId.size() >= 3
+        && data.alertId.size() <= 32
+        && data.alertId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.cameraId is string
+        && data.cameraId.size() >= 2
+        && data.cameraId.size() <= 32
+        && data.cameraLocation is string
+        && data.cameraLocation.size() <= 80
+        && data.date is string
+        && data.date.size() >= 4
+        && data.date.size() <= 16
+        && data.time is string
+        && data.time.size() >= 4
+        && data.time.size() <= 16
+        && data.anomalyScore is number
+        && data.anomalyScore >= 0
+        && data.anomalyScore <= 1
+        && data.riskLevel is string
+        && data.riskLevel.size() >= 2
+        && data.riskLevel.size() <= 24
+        && data.eventDuration is number
+        && data.eventDuration >= 0
+        && data.eventDuration <= 600
+        && data.status is string
+        && data.status.size() >= 2
+        && data.status.size() <= 40
+        && data.title is string
+        && data.title.size() >= 2
+        && data.title.size() <= 120
+        && data.eventLabel is string
+        && data.eventLabel.size() >= 2
+        && data.eventLabel.size() <= 120
+        && data.aiSummary is string
+        && data.aiSummary.size() >= 1
+        && data.aiSummary.size() <= 1200
+        && data.whyFlagged is string
+        && data.whyFlagged.size() <= 600
+        && data.recommendedActions is list
+        && data.recommendedActions.size() >= 1
+        && data.recommendedActions.size() <= 8
+        && data.recommendedActions[0] is string
+        && data.disclaimer is string
+        && data.disclaimer.size() >= 1
+        && data.disclaimer.size() <= 400
+        && data.language in ['mn', 'en']
+        && data.model is string
+        && data.model.size() >= 2
+        && data.model.size() <= 64
+        && data.generatedAt is string
+        && data.generatedAt.size() >= 4
+        && data.generatedAt.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     match /users/{userId} {
       allow get: if isValidId(userId) && isOwner(userId);
       allow list: if false;
@@ -308,6 +416,47 @@ service cloud.firestore {
           && isOwner(existing().ownerUid)
           && get(/databases/$(database)/documents/alerts/$(alertDocId)).data.ownerUid == request.auth.uid;
       }
+    }
+
+    match /aiReports/{reportDocId} {
+      allow get: if isValidId(reportDocId) && (
+        (resource == null && isSignedIn() && reportDocId.matches('^' + request.auth.uid[0:12] + '_.*'))
+        || (resource != null && isOwner(existing().ownerUid))
+      );
+      allow list: if isSignedIn() && existing().ownerUid == request.auth.uid;
+      allow create: if isValidId(reportDocId)
+        && isSignedIn()
+        && isValidAiReport(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(reportDocId)
+        && isOwner(existing().ownerUid)
+        && isValidAiReport(incoming())
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().alertId == existing().alertId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'cameraId',
+          'cameraLocation',
+          'date',
+          'time',
+          'anomalyScore',
+          'riskLevel',
+          'eventDuration',
+          'status',
+          'title',
+          'eventLabel',
+          'aiSummary',
+          'whyFlagged',
+          'recommendedActions',
+          'disclaimer',
+          'language',
+          'model',
+          'generatedAt',
+          'updatedAt'
+        ]);
+      allow delete: if isValidId(reportDocId) && isOwner(existing().ownerUid);
     }
   }
 }

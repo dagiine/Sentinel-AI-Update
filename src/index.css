@@ -151,3 +151,40 @@
     transition: none;
   }
 }
+
+@page {
+  size: A4;
+  margin: 14mm;
+}
+
+@media print {
+  html,
+  body {
+    background: #ffffff !important;
+    color: #161616 !important;
+  }
+  body * {
+    visibility: hidden !important;
+  }
+  #sentinel-print-report,
+  #sentinel-print-report * {
+    visibility: visible !important;
+  }
+  #sentinel-print-report {
+    position: fixed !important;
+    top: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    width: 100% !important;
+    max-width: none !important;
+    border: none !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    color: #161616 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+}

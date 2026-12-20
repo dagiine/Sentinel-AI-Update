@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Download } from 'lucide-react';
+import { AlertCircle, Download, FileText, Loader2, Sparkles } from 'lucide-react';
 import { AlertItem } from '../data/mockData';
+import { AiIncidentReport } from '../lib/aiReport';
 import { Lang, trReviewStatus, trRisk, trText, useLang } from '../lib/i18n';
+import { AiReportCard } from './AiReportCard';
 
 const WEEKDAY_MN = ['Ням', 'Дав', 'Мяг', 'Лха', 'Пүр', 'Баа', 'Бям'];
 const WEEKDAY_EN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -12,8 +14,31 @@ function getWeekdayLabel(dateStr: string, lang: Lang): string {
   return (lang === 'en' ? WEEKDAY_EN : WEEKDAY_MN)[parsed.getDay()] ?? '';
 }
 
-export const ReportsView: React.FC<{ alerts: AlertItem[] }> = ({ alerts }) => {
+interface ReportsViewProps {
+  alerts: AlertItem[];
+  aiReports?: AiIncidentReport[];
+  generatingReportAlertId?: string | null;
+  reportError?: string | null;
+  preferredReportAlertId?: string | null;
+  onClearPreferredReport?: () => void;
+  onGenerateReport?: (alert: AlertItem) => void;
+  onDeleteReport?: (alertId: string) => void;
+}
+
+export const ReportsView: React.FC<ReportsViewProps> = ({
+  alerts,
+  aiReports = [],
+  generatingReportAlertId = null,
+  reportError = null,
+  preferredReportAlertId = null,
+  onClearPreferredReport,
+  onGenerateReport,
+  onDeleteReport,
+}) => {
   const { lang } = useLang();
+  const [selectedReportAlertId, setSelectedReportAlertId] = useState<string>('');
+  const [activePreviewAlertId, setActivePreviewAlertId] = useState<string>('');
+
   const dates = useMemo(() => {
     const sorted = [...alerts]
       .map((a) => a.timestamp.slice(0, 10))
@@ -35,6 +60,51 @@ export const ReportsView: React.FC<{ alerts: AlertItem[] }> = ({ alerts }) => {
     setStartDate(dates.min);
     setEndDate(dates.max);
   }, [dates.min, dates.max]);
+
+  useEffect(() => {
+    if (alerts.length === 0) {
+      setSelectedReportAlertId('');
+      return;
+    }
+    if (!alerts.some((a) => a.alert_id === selectedReportAlertId)) {
+      setSelectedReportAlertId(alerts[0].alert_id);
+    }
+  }, [alerts, selectedReportAlertId]);
+
+  useEffect(() => {
+    if (aiReports.length === 0) {
+      setActivePreviewAlertId('');
+      return;
+    }
+    if (!aiReports.some((r) => r.alert_id === activePreviewAlertId)) {
+      setActivePreviewAlertId(aiReports[0].alert_id);
+    }
+  }, [aiReports, activePreviewAlertId]);
+
+  useEffect(() => {
+    if (!preferredReportAlertId) return;
+    if (alerts.some((a) => a.alert_id === preferredReportAlertId)) {
+      setSelectedReportAlertId(preferredReportAlertId);
+    }
+    if (aiReports.some((r) => r.alert_id === preferredReportAlertId)) {
+      setActivePreviewAlertId(preferredReportAlertId);
+      const timer = window.setTimeout(() => {
+        document
+          .getElementById('sentinel-print-report')
+          ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 80);
+      onClearPreferredReport?.();
+      return () => window.clearTimeout(timer);
+    }
+  }, [preferredReportAlertId, alerts, aiReports, onClearPreferredReport]);
+
+  const selectedAlertForReport =
+    alerts.find((a) => a.alert_id === selectedReportAlertId) ?? alerts[0] ?? null;
+  const activeAiReport =
+    aiReports.find((r) => r.alert_id === activePreviewAlertId) ?? aiReports[0] ?? null;
+  const isGeneratingSelected = Boolean(
+    selectedAlertForReport && generatingReportAlertId === selectedAlertForReport.alert_id
+  );
 
   const filtered = useMemo(
     () =>
@@ -195,7 +265,7 @@ export const ReportsView: React.FC<{ alerts: AlertItem[] }> = ({ alerts }) => {
           type="button"
           disabled={filtered.length === 0}
           onClick={handleDownloadCsv}
-          className="rounded-full bg-[#161616] text-[#efece6] dark:bg-[#efece6] dark:text-[#161616] hover:opacity-90 disabled:opacity-45 py-2.5 px-5 text-xs font-semibold flex items-center justify-center gap-2 whitespace-nowrap transition-opacity cursor-pointer"
+          className="rounded-full bg-[#161616] text-[#efece6] dark:bg-[#efece6] dark:text-[#161616] hover:bg-[#2a2926] dark:hover:bg-white hover:-translate-y-0.5 hover:shadow-md active:translate-y-0 active:scale-[0.98] disabled:opacity-45 disabled:hover:translate-y-0 disabled:hover:shadow-none py-2.5 px-5 text-xs font-semibold flex items-center justify-center gap-2 whitespace-nowrap transition-all duration-200 cursor-pointer"
         >
           <Download className="w-4 h-4" />
           {lang === 'en' ? 'Export CSV' : 'CSV тайлан татах'}
@@ -556,6 +626,136 @@ export const ReportsView: React.FC<{ alerts: AlertItem[] }> = ({ alerts }) => {
           </>
         )}
       </section>
+
+      {onGenerateReport && (
+        <section
+          aria-label={lang === 'en' ? 'AI Incident Report Generator' : 'AI тайлан үүсгэгч'}
+          className="space-y-4"
+        >
+          <div className="no-print rounded-[20px] border border-[#d7d3ca] dark:border-[#302f2f] bg-[#ffffff] dark:bg-[#111110] p-5 space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-semibold text-[#161616] dark:text-[#efece6] flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-[#65635e] dark:text-[#8e8c87]" />
+                  <span>
+                    {lang === 'en'
+                      ? 'AI-Generated Incident Report (Gemini API)'
+                      : 'AI тайлан үүсгэх (Gemini API)'}
+                  </span>
+                </h2>
+                <p className="mt-1 text-xs text-[#65635e] dark:text-[#8e8c87] max-w-[68ch]">
+                  {lang === 'en'
+                    ? 'Pick an alert and get a short, plain-language summary you can copy or download as PDF.'
+                    : 'Үйл явдал сонгоод хэн ч уншаад ойлгох энгийн тайлан үүсгэж, PDF болгон татаж авна.'}
+                </p>
+              </div>
+              {aiReports.length > 0 && (
+                <span className="font-mono-tabular text-[11px] font-semibold text-[#65635e] dark:text-[#8e8c87]">
+                  {aiReports.length} {lang === 'en' ? 'saved' : 'тайлан'}
+                </span>
+              )}
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-end">
+              <div className="flex-1 min-w-0">
+                <label className="block text-xs font-medium text-[#65635e] dark:text-[#8e8c87] mb-1.5">
+                  {lang === 'en' ? 'Select incident' : 'Үйл явдал сонгох'}
+                </label>
+                <select
+                  value={selectedReportAlertId}
+                  onChange={(e) => setSelectedReportAlertId(e.target.value)}
+                  disabled={alerts.length === 0 || Boolean(generatingReportAlertId)}
+                  className="w-full px-3 py-2 text-xs border border-[#d7d3ca] dark:border-[#302f2f] rounded-[12px] bg-[#f7f5f0] dark:bg-[#161616] text-[#161616] dark:text-[#efece6]"
+                >
+                  {alerts.length === 0 ? (
+                    <option value="">
+                      {lang === 'en' ? 'No incidents available' : 'Одоогоор үйл явдал алга байна'}
+                    </option>
+                  ) : (
+                    alerts.map((a) => (
+                      <option key={a.alert_id} value={a.alert_id}>
+                        {a.alert_id} — {a.timestamp} · {a.camera_id} (
+                        {Math.round(a.ml_score * 100)}%, {trRisk(a.risk_level, lang, false)})
+                      </option>
+                    ))
+                  )}
+                </select>
+              </div>
+              <button
+                type="button"
+                disabled={!selectedAlertForReport || Boolean(generatingReportAlertId)}
+                onClick={() => {
+                  if (!selectedAlertForReport) return;
+                  setActivePreviewAlertId(selectedAlertForReport.alert_id);
+                  onGenerateReport(selectedAlertForReport);
+                }}
+                className="rounded-full bg-[#161616] text-[#efece6] dark:bg-[#efece6] dark:text-[#161616] hover:bg-[#2a2926] dark:hover:bg-white hover:-translate-y-0.5 hover:shadow-md active:translate-y-0 active:scale-[0.98] disabled:opacity-45 disabled:hover:translate-y-0 disabled:hover:shadow-none py-2.5 px-5 text-xs font-semibold inline-flex items-center justify-center gap-2 whitespace-nowrap transition-all duration-200 cursor-pointer"
+              >
+                {isGeneratingSelected ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>{lang === 'en' ? 'Generating...' : 'Үүсгэж байна...'}</span>
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="w-4 h-4" />
+                    <span>{lang === 'en' ? 'Generate Report' : 'Тайлан үүсгэх'}</span>
+                  </>
+                )}
+              </button>
+            </div>
+
+            {reportError && (
+              <div className="flex items-start gap-2 rounded-[12px] border border-[#f5c2c0] bg-[#fef3f2] dark:border-[#5e2926] dark:bg-[#231211] px-3.5 py-2.5 text-xs text-[#b42318] dark:text-[#f89b94]">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{reportError}</span>
+              </div>
+            )}
+
+            {aiReports.length > 0 && (
+              <div className="pt-3 border-t border-[#e7e4de] dark:border-[#262523] space-y-2">
+                <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#65635e] dark:text-[#8e8c87]">
+                  {lang === 'en' ? 'Generated Reports' : 'Үүсгэсэн тайлангууд'}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {aiReports.map((r) => {
+                    const isActive = activeAiReport?.alert_id === r.alert_id;
+                    return (
+                      <button
+                        key={r.alert_id}
+                        type="button"
+                        onClick={() => setActivePreviewAlertId(r.alert_id)}
+                        className={`inline-flex items-center gap-1.5 rounded-[10px] border px-3 py-1.5 text-[11px] font-medium transition-colors cursor-pointer ${
+                          isActive
+                            ? 'border-[#161616] bg-[#161616] text-[#efece6] dark:border-[#efece6] dark:bg-[#efece6] dark:text-[#161616]'
+                            : 'border-[#d7d3ca] bg-[#f7f5f0] text-[#161616] hover:border-[#8e8c87] dark:border-[#302f2f] dark:bg-[#161616] dark:text-[#efece6]'
+                        }`}
+                      >
+                        <FileText className="w-3 h-3" />
+                        <span className="font-mono-tabular">{r.alert_id}</span>
+                        <span className="opacity-70">· {r.detection.camera_id}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {activeAiReport && (
+            <AiReportCard
+              report={activeAiReport}
+              printable
+              regenerating={generatingReportAlertId === activeAiReport.alert_id}
+              onRegenerate={() => {
+                const target = alerts.find((a) => a.alert_id === activeAiReport.alert_id);
+                if (target) onGenerateReport(target);
+              }}
+              onDelete={onDeleteReport ? () => onDeleteReport(activeAiReport.alert_id) : undefined}
+            />
+          )}
+        </section>
+      )}
     </div>
   );
 };

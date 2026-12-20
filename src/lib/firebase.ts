@@ -725,3 +725,161 @@ export async function loadAlertClipFramesFromDb(
     handleFirestoreError(error, OperationType.LIST, path);
   }
 }
+
+export interface StoredAiReport {
+  docId: string;
+  alertId: string;
+  cameraId: string;
+  cameraLocation: string;
+  date: string;
+  time: string;
+  anomalyScore: number;
+  riskLevel: string;
+  eventDuration: number;
+  status: string;
+  title: string;
+  eventLabel: string;
+  aiSummary: string;
+  whyFlagged: string;
+  recommendedActions: string[];
+  disclaimer: string;
+  language: 'mn' | 'en';
+  model: string;
+  generatedAt: string;
+}
+
+export function subscribeUserAiReports(
+  uid: string,
+  onData: (reports: StoredAiReport[]) => void,
+  onError?: (err: Error) => void
+): () => void {
+  const colPath = 'aiReports';
+  const q = query(collection(db, colPath), where('ownerUid', '==', uid), limit(30));
+
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const items: StoredAiReport[] = snapshot.docs.map((d) => {
+        const data = d.data();
+        return {
+          docId: d.id,
+          alertId: String(data.alertId || ''),
+          cameraId: String(data.cameraId || ''),
+          cameraLocation: String(data.cameraLocation || ''),
+          date: String(data.date || ''),
+          time: String(data.time || ''),
+          anomalyScore: typeof data.anomalyScore === 'number' ? data.anomalyScore : 0,
+          riskLevel: String(data.riskLevel || 'Medium'),
+          eventDuration: typeof data.eventDuration === 'number' ? data.eventDuration : 10,
+          status: String(data.status || 'Pending Review'),
+          title: String(data.title || 'SENTINEL AI — INCIDENT REPORT'),
+          eventLabel: String(data.eventLabel || 'Abnormal Movement Detected'),
+          aiSummary: String(data.aiSummary || ''),
+          whyFlagged: String(data.whyFlagged || ''),
+          recommendedActions: Array.isArray(data.recommendedActions)
+            ? data.recommendedActions.map((x) => String(x || '')).filter(Boolean).slice(0, 8)
+            : [],
+          disclaimer: String(data.disclaimer || ''),
+          language: data.language === 'en' ? 'en' : 'mn',
+          model: String(data.model || 'gemini-helium'),
+          generatedAt: String(data.generatedAt || ''),
+        };
+      });
+      items.sort((a, b) => b.generatedAt.localeCompare(a.generatedAt));
+      onData(items);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, colPath);
+      } catch (wrapped) {
+        if (onError && wrapped instanceof Error) {
+          onError(wrapped);
+        }
+      }
+    }
+  );
+}
+
+export async function saveAiReportInDb(
+  uid: string,
+  report: {
+    alert_id: string;
+    title: string;
+    event_label: string;
+    ai_summary: string;
+    why_flagged: string;
+    recommended_actions: string[];
+    disclaimer: string;
+    language: 'mn' | 'en';
+    model: string;
+    generated_at: string;
+    detection: {
+      camera_id: string;
+      camera_location?: string;
+      date: string;
+      time: string;
+      anomaly_score: number;
+      risk_level: string;
+      event_duration: number;
+      status: string;
+    };
+  }
+): Promise<string> {
+  const { safeAlertId, docId } = alertDocIdFor(uid, report.alert_id);
+  const path = `aiReports/${docId}`;
+  const ref = doc(db, 'aiReports', docId);
+  const actions = report.recommended_actions
+    .map((s) => s.trim().slice(0, 240))
+    .filter(Boolean)
+    .slice(0, 8);
+  const safeActions = actions.length > 0 ? actions : ['Review associated camera footage.'];
+
+  try {
+    const snap = await getDoc(ref);
+    const body = {
+      cameraId: report.detection.camera_id.trim().slice(0, 32) || 'CAM-01',
+      cameraLocation: (report.detection.camera_location || '').trim().slice(0, 80),
+      date: report.detection.date.trim().slice(0, 16),
+      time: report.detection.time.trim().slice(0, 16),
+      anomalyScore: Math.max(0, Math.min(1, Number(report.detection.anomaly_score) || 0)),
+      riskLevel: report.detection.risk_level.trim().slice(0, 24) || 'Medium',
+      eventDuration: Math.max(0, Math.min(600, Number(report.detection.event_duration) || 10)),
+      status: report.detection.status.trim().slice(0, 40) || 'Pending Review',
+      title: report.title.trim().slice(0, 120) || 'SENTINEL AI — INCIDENT REPORT',
+      eventLabel: report.event_label.trim().slice(0, 120) || 'Abnormal Movement Detected',
+      aiSummary: report.ai_summary.trim().slice(0, 1200) || 'Event flagged for review.',
+      whyFlagged: report.why_flagged.trim().slice(0, 600),
+      recommendedActions: safeActions,
+      disclaimer:
+        report.disclaimer.trim().slice(0, 400) ||
+        'AI-generated preliminary report. Human review required.',
+      language: report.language === 'en' ? 'en' : 'mn',
+      model: report.model.trim().slice(0, 64) || 'gemini-helium',
+      generatedAt: report.generated_at.trim().slice(0, 40) || new Date().toISOString(),
+      updatedAt: serverTimestamp(),
+    };
+
+    if (!snap.exists()) {
+      await setDoc(ref, {
+        ownerUid: uid,
+        alertId: safeAlertId,
+        ...body,
+        createdAt: serverTimestamp(),
+      });
+    } else {
+      await updateDoc(ref, body);
+    }
+    return docId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteAiReportInDb(docId: string): Promise<void> {
+  const path = `aiReports/${docId}`;
+  try {
+    await deleteDoc(doc(db, 'aiReports', docId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}

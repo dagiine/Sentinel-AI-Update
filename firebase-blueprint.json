@@ -293,6 +293,156 @@
         }
       },
       "required": ["ownerUid", "frameIndex", "dataUrl", "createdAt"]
+    },
+    "AiReport": {
+      "title": "AiReport",
+      "description": "Gemini-generated retail security incident report derived from STG-NF detection output.",
+      "type": "object",
+      "properties": {
+        "ownerUid": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "alertId": {
+          "type": "string",
+          "description": "Associated incident alert ID",
+          "minLength": 3,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "cameraId": {
+          "type": "string",
+          "description": "Source camera ID",
+          "minLength": 2,
+          "maxLength": 32
+        },
+        "cameraLocation": {
+          "type": "string",
+          "description": "Store camera location label",
+          "minLength": 0,
+          "maxLength": 80
+        },
+        "date": {
+          "type": "string",
+          "description": "Detection date string (YYYY-MM-DD)",
+          "minLength": 4,
+          "maxLength": 16
+        },
+        "time": {
+          "type": "string",
+          "description": "Detection time string (HH:MM:SS)",
+          "minLength": 4,
+          "maxLength": 16
+        },
+        "anomalyScore": {
+          "type": "number",
+          "description": "STG-NF anomaly score between 0 and 1"
+        },
+        "riskLevel": {
+          "type": "string",
+          "description": "Risk level label",
+          "minLength": 2,
+          "maxLength": 24
+        },
+        "eventDuration": {
+          "type": "number",
+          "description": "Event duration in seconds"
+        },
+        "status": {
+          "type": "string",
+          "description": "Review status label",
+          "minLength": 2,
+          "maxLength": 40
+        },
+        "title": {
+          "type": "string",
+          "description": "Report title heading",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "eventLabel": {
+          "type": "string",
+          "description": "Short event label",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "aiSummary": {
+          "type": "string",
+          "description": "Generated summary of the detected event",
+          "minLength": 1,
+          "maxLength": 1200
+        },
+        "whyFlagged": {
+          "type": "string",
+          "description": "Brief explanation of why STG-NF flagged the event",
+          "minLength": 0,
+          "maxLength": 600
+        },
+        "recommendedActions": {
+          "type": "array",
+          "description": "Suggested staff verification steps"
+        },
+        "disclaimer": {
+          "type": "string",
+          "description": "Explicit AI-generated non-accusatory disclaimer",
+          "minLength": 1,
+          "maxLength": 400
+        },
+        "language": {
+          "type": "string",
+          "enum": ["mn", "en"],
+          "minLength": 2,
+          "maxLength": 2
+        },
+        "model": {
+          "type": "string",
+          "description": "Gemini model ID used to generate the report",
+          "minLength": 2,
+          "maxLength": 64
+        },
+        "generatedAt": {
+          "type": "string",
+          "description": "ISO timestamp when Gemini generated the report",
+          "minLength": 4,
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp"
+        }
+      },
+      "required": [
+        "ownerUid",
+        "alertId",
+        "cameraId",
+        "cameraLocation",
+        "date",
+        "time",
+        "anomalyScore",
+        "riskLevel",
+        "eventDuration",
+        "status",
+        "title",
+        "eventLabel",
+        "aiSummary",
+        "whyFlagged",
+        "recommendedActions",
+        "disclaimer",
+        "language",
+        "model",
+        "generatedAt",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -311,6 +461,10 @@
     "/alerts/{alertDocId}/clipFrames/{frameDocId}": {
       "schema": { "$ref": "#/entities/AlertClipFrame" },
       "description": "Persisted compressed video keyframes for an alert clip."
+    },
+    "/aiReports/{reportDocId}": {
+      "schema": { "$ref": "#/entities/AiReport" },
+      "description": "Saved Gemini API generated incident reports owned by the user."
     }
   }
 }
